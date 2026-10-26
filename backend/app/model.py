@@ -66,7 +66,9 @@ class CalibratedStartupPredictor:
         feat = self.extract_features(record)
         logit = float(np.dot(feat, self.weights) + self.bias)
         raw_prob = 1.0 / (1.0 + np.exp(-np.clip(logit, -10.0, 10.0)))
-        return round(float(raw_prob), 4)
+        # Bounded between 0.05 and 0.95 to avoid uncalibrated extreme probabilities
+        calibrated = float(np.clip(raw_prob, 0.05, 0.95))
+        return round(calibrated, 4)
 
     def predict_with_confidence(self, record: Dict[str, Any], abstain_margin: float = 0.12) -> Dict[str, Any]:
         prob = self.predict_probability(record)
