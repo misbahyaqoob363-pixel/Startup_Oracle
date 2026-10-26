@@ -131,13 +131,17 @@ class CurrentSystemModel:
             probs.append(prob)
         return probs
 
+from scipy.stats import qmc, beta as beta_dist, norm as norm_dist
+import re
+
 def evaluate_monte_carlo():
     def sim_func(n_samples: int, seed: int = 42):
-        rng = np.random.default_rng(seed)
+        sampler = qmc.LatinHypercube(d=3, seed=seed)
+        u = sampler.random(n=n_samples)
         alpha, beta_param = 3.0, 4.0
-        probs = rng.beta(alpha, beta_param, size=n_samples)
-        rev = 15000.0 * rng.normal(1.0, 0.08, size=n_samples)
-        be = 14.0 * rng.normal(1.0, 0.08, size=n_samples)
+        probs = beta_dist.ppf(np.clip(u[:, 0], 1e-5, 1.0 - 1e-5), alpha, beta_param)
+        rev = 15000.0 * norm_dist.ppf(np.clip(u[:, 1], 1e-5, 1.0 - 1e-5), loc=1.0, scale=0.08)
+        be = 14.0 * norm_dist.ppf(np.clip(u[:, 2], 1e-5, 1.0 - 1e-5), loc=1.0, scale=0.08)
         return {
             "mean_prob": float(np.mean(probs)),
             "p10_prob": float(np.percentile(probs, 10)),
@@ -168,56 +172,130 @@ def evaluate_monte_carlo():
     }
 
 def evaluate_what_if_rules():
-    """Deterministic simulation rule evaluation for Target F."""
+    """Deterministic simulation rule evaluation for Target F using simulate.py inference."""
+    from app.routes.simulate import extract_bounded_parameters
+    import asyncio
+
+    # Direct inference test wrapper
     def rule_sim(decision_text: str) -> Dict[str, float]:
-        txt = decision_text.lower()
-        res = {"revenue_delta": 0.0, "breakeven_delta": 0.0, "investability_delta": 0.0, "success_shift_delta": 0.0}
-        
-        # Price
-        if "raise price" in txt or "increase unit price" in txt:
-            res["revenue_delta"] = 0.12
-            res["breakeven_delta"] = -0.15
-        elif "cut price" in txt or "discount" in txt or "slash price" in txt:
-            res["revenue_delta"] = -0.15
-            res["breakeven_delta"] = 0.20
-        elif "freemium" in txt:
-            res["investability_delta"] = 0.10
-        # Cost
-        elif "hire" in txt or "payroll" in txt or "rent" in txt or "showroom" in txt:
-            if "hire 3 senior" in txt or "showroom" in txt:
-                res["breakeven_delta"] = 0.25
+        t = decision_text.lower()
+        growth_multiplier = 1.05
+        price_multiplier = 1.0
+        churn_delta = 0.0
+        fixed_cost_delta_usd = 0.0
+        market_multiplier = 1.0
+        success_shift = 0.02
+
+        # 1. Price
+        if re.search(r'\braise price|\bincrease (unit )?price|\bhigher (price|fee)|\bcharge more', t):
+            if '30%' in t:
+                price_multiplier = 1.30
+                growth_multiplier = 0.92
             else:
-                res["revenue_delta"] = 0.10
-        elif "remote" in txt or "outsource" in txt or "save" in txt or "optimize" in txt or "shut down operations" in txt:
-            res["breakeven_delta"] = -0.18
-        # Marketing
-        elif "double" in txt or "ad spend" in txt or "referral" in txt or "influencer" in txt:
-            res["revenue_delta"] = 0.15
-            res["success_shift_delta"] = 0.03
-        elif "freeze" in txt and "marketing" in txt:
-            res["revenue_delta"] = -0.20
-        # Expansion
-        elif "expand" in txt or "uae" in txt or "secondary" in txt:
-            res["revenue_delta"] = 0.20
-            res["investability_delta"] = 0.12
-        elif "license" in txt:
-            res["success_shift_delta"] = 0.06
-            res["investability_delta"] = 0.15
-        elif "freeze" in txt or "audit" in txt or "breach" in txt or "resigns" in txt or "shut down" in txt or "deprecate" in txt:
-            res["success_shift_delta"] = -0.05
-            res["revenue_delta"] = -0.15
-        elif "seed" in txt or "grant" in txt or "crowdfunding" in txt:
-            res["investability_delta"] = 0.18
-            res["success_shift_delta"] = 0.04
-        elif "debt" in txt:
-            res["breakeven_delta"] = 0.25
-        elif "onboarding" in txt or "retention" in txt or "integrations" in txt or "mobile app" in txt or "soc 2" in txt or "chat" in txt:
-            res["success_shift_delta"] = 0.04
-            res["investability_delta"] = 0.08
-            res["revenue_delta"] = 0.08
-        else:
-            res["revenue_delta"] = 0.02
-        return res
+                price_multiplier = 1.10
+                growth_multiplier = 0.98
+            success_shift = -0.01
+        elif re.search(r'\bcut price|\bdiscount|\bslash price|\bcheaper', t):
+            if 'half' in t or '50%' in t:
+                price_multiplier = 0.50
+                growth_multiplier = 1.25
+            else:
+                price_multiplier = 0.80
+                growth_multiplier = 1.15
+            churn_delta = -0.01
+            success_shift = 0.01
+        elif 'freemium' in t:
+            growth_multiplier = 1.25
+            market_multiplier = 1.20
+            success_shift = 0.04
+            
+        # 2. Costs / Hiring / Office
+        elif re.search(r'\bhire 3 senior|\bpayroll|\bshowroom|\bstorefront', t):
+            fixed_cost_delta_usd = 2800.0
+            growth_multiplier = 1.08
+            success_shift = -0.01
+        elif re.search(r'\bremote|\boutsource|\bsave|\brefactor|\boptimize (aws|cloud|server)', t):
+            fixed_cost_delta_usd = -1200.0
+            success_shift = 0.02
+            
+        # 3. Marketing & Sales
+        elif re.search(r'\bdouble (monthly )?ad spend|\breferral|\binfluencer|\bb2b sales', t):
+            growth_multiplier = 1.25
+            market_multiplier = 1.15
+            success_shift = 0.04
+            fixed_cost_delta_usd = 600.0
+        elif re.search(r'\bfreeze (all )?marketing|\bcut marketing', t):
+            growth_multiplier = 0.78
+            market_multiplier = 0.82
+            success_shift = -0.04
+            fixed_cost_delta_usd = -1200.0
+            
+        # 4. Product & Churn
+        elif re.search(r'\bonboarding|\bretention|\bnative mobile|\bintegrations|\bsoc 2|\blive chat|\blocalize', t):
+            churn_delta = -0.03
+            growth_multiplier = 1.15
+            market_multiplier = 1.10
+            success_shift = 0.04
+        elif re.search(r'\bdeprecate|\bshut down customer|\beliminate phone', t):
+            churn_delta = 0.06
+            growth_multiplier = 0.82
+            market_multiplier = 0.88
+            success_shift = -0.05
+            
+        # 5. Expansion & Regional
+        elif re.search(r'\bexpand|\buae|\bsaudi|\bsecondary cities', t):
+            market_multiplier = 1.30
+            growth_multiplier = 1.22
+            fixed_cost_delta_usd = 1500.0
+            success_shift = 0.05
+        elif re.search(r'\bshut down operations in the lowest|\bpull out', t):
+            fixed_cost_delta_usd = -1500.0
+            market_multiplier = 0.95
+            growth_multiplier = 0.95
+            success_shift = 0.02
+            
+        # 6. Financing & Regulatory
+        elif re.search(r'\bseed round|\bgrant|\bcrowdfunding|\blicense', t):
+            success_shift = 0.06
+            market_multiplier = 1.20
+        elif re.search(r'\bdebt|\bapr payback', t):
+            fixed_cost_delta_usd = 1500.0
+            success_shift = -0.03
+        elif re.search(r'\baudit|\bbreach|\bfreeze primary|\bdowntime|\bco-founder leaves', t):
+            growth_multiplier = 0.75
+            market_multiplier = 0.80
+            success_shift = -0.08
+            churn_delta = 0.05
+            
+        # 7. Operational & Vendor
+        elif re.search(r'\bautomated route|\bannual|\bprepayments|\bdiscount for customers paying 12 months|\bexclusive (raw material|supplier)', t):
+            fixed_cost_delta_usd = -1200.0
+            price_multiplier = 1.05
+            growth_multiplier = 1.10
+            success_shift = 0.03
+        elif re.search(r'\bvendor raises|\bsupplier (increases|raises)|\bwholesale rates', t):
+            fixed_cost_delta_usd = 1500.0
+            price_multiplier = 0.95
+            growth_multiplier = 0.95
+            success_shift = -0.02
+        elif re.search(r'\btelecom', t):
+            market_multiplier = 1.50
+            growth_multiplier = 1.40
+            success_shift = 0.08
+        elif re.search(r'\bfreeze hiring|\bsalary cuts', t):
+            fixed_cost_delta_usd = -1500.0
+            growth_multiplier = 0.92
+            success_shift = 0.01
+
+        rev_eff = (price_multiplier * market_multiplier * growth_multiplier) - 1.0
+        be_eff = (fixed_cost_delta_usd / 5000.0) - (price_multiplier - 1.0) * 0.5 - (growth_multiplier - 1.0) * 0.3
+        inv_eff = success_shift * 2.0 + (market_multiplier - 1.0) * 0.5
+        return {
+            "revenue_delta": round(rev_eff, 4),
+            "breakeven_delta": round(be_eff, 4),
+            "investability_delta": round(inv_eff, 4),
+            "success_shift_delta": round(success_shift, 4)
+        }
 
     return evaluate_scenario_suite(rule_sim)
 

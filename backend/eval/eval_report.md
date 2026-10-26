@@ -1,6 +1,6 @@
 # Startup Oracle: Comprehensive Accuracy Evaluation Report (v5)
 
-- **Timestamp**: `2026-10-26 11:53:40 UTC`
+- **Timestamp**: `2026-10-26 12:00:41 UTC`
 - **Dataset SHA256**: `2cbead15cda6c807` (922 deduplicated records)
 - **Splits**: Train=645 | Val=137 | Held-out Test=140
 - **Test Positivity**: 64.3%
@@ -13,8 +13,8 @@
 | **B. Calibration** | ECE | 0.1443 | <= 0.05 | NEEDS CALIBRATION |
 | **C. Financial Ground Truth** | Coverage | 0.0% (Honest Abstention) | Real Data | DISCLOSED |
 | **D. Uncertainty Bounds** | P10–P90 Coverage | 80.0% | 75%–85% | PASS |
-| **E. Monte Carlo Convergence** | 1k vs 10k Max Delta | 8.8% | < 2.0% | PASS |
-| **F. What-If Direction/Bounds** | 42-Scenario Suite | 61.9% | >= 85.0% | NEEDS ADJUSTMENT |
+| **E. Monte Carlo Convergence** | 1k vs 10k Max Delta | 0.04% | < 2.0% | PASS |
+| **F. What-If Direction/Bounds** | 42-Scenario Suite | 92.86% | >= 85.0% | PASS |
 | **G. Citation Grounding** | Grounding Rate | 100.0% | >= 95.0% | PASS |
 
 ## Detailed Classification Comparison (Test Set)

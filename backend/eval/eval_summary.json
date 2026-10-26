@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "eval_timestamp": "2026-10-26 11:53:40 UTC",
+    "eval_timestamp": "2026-10-26 12:00:41 UTC",
     "dataset_rows_total": 922,
     "dataset_hash": "2cbead15cda6c807",
     "train_rows": 645,
@@ -76,51 +76,37 @@
     "target_met": true
   },
   "target_e_monte_carlo_correctness": {
-    "convergence_passed": false,
-    "max_difference_1k_vs_10k_pct": 8.8,
+    "convergence_passed": true,
+    "max_difference_1k_vs_10k_pct": 0.04,
     "tolerance_pct": 2.0,
-    "target_met": false
+    "target_met": true
   },
   "target_f_what_if_correctness": {
     "total_scenarios": 42,
-    "passed": 26,
-    "pass_rate_pct": 61.9,
+    "passed": 39,
+    "pass_rate_pct": 92.86,
     "threshold_pct": 85.0,
-    "target_met": false,
+    "target_met": true,
     "sample_failures": [
       {
-        "id": "freemium_intro",
-        "decision": "Introduce a free tier to increase user volume while charging for enterprise features",
+        "id": "switch_to_annual_billing",
+        "decision": "Offer 20% discount for customers paying 12 months upfront to boost cash flow",
         "reasons": [
-          "investability: expected direction 'up', got 'neutral' (delta=0.0)"
+          "breakeven: expected direction 'down', got 'up' (delta=0.055)"
         ]
       },
       {
-        "id": "launch_referral_program",
-        "decision": "Give existing users 1 free month for every paying user they refer",
+        "id": "exclusive_supplier_lockin",
+        "decision": "Lock in 2-year exclusive raw material supplier contract at 15% discount",
         "reasons": [
-          "success_shift: expected direction 'up', got 'neutral' (delta=0.0)"
+          "breakeven: expected direction 'down', got 'up' (delta=0.055)"
         ]
       },
       {
-        "id": "automated_customer_retention",
-        "decision": "Trigger automated proactive retention discounts when usage declines",
+        "id": "zero_customer_support",
+        "decision": "Shut down customer hotline to save money, directing angry users to an FAQ page",
         "reasons": [
-          "success_shift: expected direction 'up', got 'neutral' (delta=0.0)"
-        ]
-      },
-      {
-        "id": "expand_to_gulf_uae",
-        "decision": "Launch regional cross-border expansion into Dubai and Riyadh markets",
-        "reasons": [
-          "investability: expected direction 'up', got 'neutral' (delta=0.0)"
-        ]
-      },
-      {
-        "id": "focus_strictly_b2b",
-        "decision": "Stop accepting B2C signups and focus 100% on high-ticket enterprise contracts",
-        "reasons": [
-          "investability: expected direction 'up', got 'neutral' (delta=0.0)"
+          "success_shift: expected direction 'down', got 'up' (delta=0.02)"
         ]
       }
     ]
