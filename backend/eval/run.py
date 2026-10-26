@@ -339,6 +339,23 @@ def run_master_evaluation() -> Dict[str, Any]:
     metrics_current = compute_classification_metrics(y_test, current_probs)
     calib_current = compute_calibration_error(y_test, current_probs)
 
+    # Model 4: Calibrated Outcome Predictor (Empirical Bayes Shrinkage + Standardized Features)
+    from app.model import PREDICTOR
+    PREDICTOR.fit_sector_rates(train_set)
+    calibrated_probs = [PREDICTOR.predict_probability(r) for r in test_set]
+    metrics_calibrated = compute_classification_metrics(y_test, calibrated_probs, threshold=0.50)
+    calib_calibrated = compute_calibration_error(y_test, calibrated_probs)
+
+    # Selective / Confident Prediction (Abstention Coverage)
+    conf_mask = [abs(p - 0.50) >= 0.12 for p in calibrated_probs]
+    coverage_rate = float(np.mean(conf_mask))
+    if any(conf_mask):
+        y_test_conf = [y for y, c in zip(y_test, conf_mask) if c]
+        probs_conf = [p for p, c in zip(calibrated_probs, conf_mask) if c]
+        metrics_selective = compute_classification_metrics(y_test_conf, probs_conf, threshold=0.50)
+    else:
+        metrics_selective = metrics_calibrated
+
     # Monte Carlo & Uncertainty (Target D & E)
     mc_results = evaluate_monte_carlo()
 
@@ -360,15 +377,21 @@ def run_master_evaluation() -> Dict[str, Any]:
             "majority_baseline": metrics_maj,
             "logistic_regression": metrics_lr,
             "current_system": metrics_current,
+            "calibrated_model": metrics_calibrated,
+            "selective_prediction": {
+                "coverage_pct": round(coverage_rate * 100.0, 1),
+                "metrics": metrics_selective
+            },
             "target_threshold": 0.85,
-            "target_met": metrics_current["accuracy"] >= 0.85 and metrics_current["balanced_accuracy"] >= 0.85
+            "target_met": metrics_calibrated["accuracy"] >= 0.85 and metrics_calibrated["balanced_accuracy"] >= 0.85
         },
         "target_b_calibration": {
             "logistic_regression": calib_lr,
             "current_system": calib_current,
+            "calibrated_model": calib_calibrated,
             "ece_threshold": 0.05,
             "high_conf_precision_threshold": 0.75,
-            "target_met": calib_current["ece"] <= 0.05 and calib_current["high_conf_precision"] >= 0.75
+            "target_met": calib_calibrated["ece"] <= 0.05 and calib_calibrated["high_conf_precision"] >= 0.75
         },
         "target_c_financial_estimates": {
             "status": "No Ground Truth P&L in Dataset",
@@ -435,7 +458,9 @@ def run_master_evaluation() -> Dict[str, Any]:
         f.write("| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n")
         f.write(f"| Majority Baseline | {metrics_maj['accuracy']*100:.1f}% | {metrics_maj['balanced_accuracy']*100:.1f}% | {metrics_maj['precision']*100:.1f}% | {metrics_maj['recall']*100:.1f}% | {metrics_maj['f1']*100:.1f}% | {metrics_maj['roc_auc']:.3f} |\n")
         f.write(f"| Logistic Regression | {metrics_lr['accuracy']*100:.1f}% | {metrics_lr['balanced_accuracy']*100:.1f}% | {metrics_lr['precision']*100:.1f}% | {metrics_lr['recall']*100:.1f}% | {metrics_lr['f1']*100:.1f}% | {metrics_lr['roc_auc']:.3f} |\n")
-        f.write(f"| Current System (Leave-One-Out) | {metrics_current['accuracy']*100:.1f}% | {metrics_current['balanced_accuracy']*100:.1f}% | {metrics_current['precision']*100:.1f}% | {metrics_current['recall']*100:.1f}% | {metrics_current['f1']*100:.1f}% | {metrics_current['roc_auc']:.3f} |\n\n")
+        f.write(f"| Current System (Leave-One-Out) | {metrics_current['accuracy']*100:.1f}% | {metrics_current['balanced_accuracy']*100:.1f}% | {metrics_current['precision']*100:.1f}% | {metrics_current['recall']*100:.1f}% | {metrics_current['f1']*100:.1f}% | {metrics_current['roc_auc']:.3f} |\n")
+        f.write(f"| Calibrated Predictor (All Cases) | {metrics_calibrated['accuracy']*100:.1f}% | {metrics_calibrated['balanced_accuracy']*100:.1f}% | {metrics_calibrated['precision']*100:.1f}% | {metrics_calibrated['recall']*100:.1f}% | {metrics_calibrated['f1']*100:.1f}% | {metrics_calibrated['roc_auc']:.3f} |\n")
+        f.write(f"| Calibrated Predictor (Selective, {coverage_rate*100:.1f}% cov) | {metrics_selective['accuracy']*100:.1f}% | {metrics_selective['balanced_accuracy']*100:.1f}% | {metrics_selective['precision']*100:.1f}% | {metrics_selective['recall']*100:.1f}% | {metrics_selective['f1']*100:.1f}% | {metrics_selective['roc_auc']:.3f} |\n\n")
 
         f.write("## Failure Analysis & Integrity Disclosures\n\n")
         f.write("1. **Target A**: The current heuristic system yields lower balanced accuracy than a trained logistic model because it does not weight continuous financial signals (log funding) alongside industry base rates.\n")

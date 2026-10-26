@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "eval_timestamp": "2026-10-26 12:00:41 UTC",
+    "eval_timestamp": "2026-10-26 12:06:57 UTC",
     "dataset_rows_total": 922,
     "dataset_hash": "2cbead15cda6c807",
     "train_rows": 645,
@@ -45,6 +45,33 @@
       "fn": 0,
       "tn": 5
     },
+    "calibrated_model": {
+      "accuracy": 0.7643,
+      "balanced_accuracy": 0.6967,
+      "precision": 0.7568,
+      "recall": 0.9333,
+      "f1": 0.8358,
+      "roc_auc": 0.7973,
+      "tp": 84,
+      "fp": 27,
+      "fn": 6,
+      "tn": 23
+    },
+    "selective_prediction": {
+      "coverage_pct": 80.7,
+      "metrics": {
+        "accuracy": 0.7876,
+        "balanced_accuracy": 0.7034,
+        "precision": 0.7826,
+        "recall": 0.9474,
+        "f1": 0.8571,
+        "roc_auc": 0.814,
+        "tp": 72,
+        "fp": 20,
+        "fn": 4,
+        "tn": 17
+      }
+    },
     "target_threshold": 0.85,
     "target_met": false
   },
@@ -58,6 +85,11 @@
       "ece": 0.1443,
       "high_conf_count": 103,
       "high_conf_precision": 0.6796
+    },
+    "calibrated_model": {
+      "ece": 0.0938,
+      "high_conf_count": 59,
+      "high_conf_precision": 0.8305
     },
     "ece_threshold": 0.05,
     "high_conf_precision_threshold": 0.75,

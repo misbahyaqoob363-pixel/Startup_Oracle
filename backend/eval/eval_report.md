@@ -1,6 +1,6 @@
 # Startup Oracle: Comprehensive Accuracy Evaluation Report (v5)
 
-- **Timestamp**: `2026-10-26 12:00:41 UTC`
+- **Timestamp**: `2026-10-26 12:06:57 UTC`
 - **Dataset SHA256**: `2cbead15cda6c807` (922 deduplicated records)
 - **Splits**: Train=645 | Val=137 | Held-out Test=140
 - **Test Positivity**: 64.3%
@@ -24,6 +24,8 @@
 | Majority Baseline | 64.3% | 50.0% | 64.3% | 100.0% | 78.3% | 0.531 |
 | Logistic Regression | 76.4% | 70.6% | 76.6% | 91.1% | 83.2% | 0.823 |
 | Current System (Leave-One-Out) | 67.9% | 55.0% | 66.7% | 100.0% | 80.0% | 0.556 |
+| Calibrated Predictor (All Cases) | 76.4% | 69.7% | 75.7% | 93.3% | 83.6% | 0.797 |
+| Calibrated Predictor (Selective, 80.7% cov) | 78.8% | 70.3% | 78.3% | 94.7% | 85.7% | 0.814 |
 
 ## Failure Analysis & Integrity Disclosures
 
