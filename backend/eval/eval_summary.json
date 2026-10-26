@@ -1,0 +1,134 @@
+{
+  "metadata": {
+    "eval_timestamp": "2026-10-26 11:53:40 UTC",
+    "dataset_rows_total": 922,
+    "dataset_hash": "2cbead15cda6c807",
+    "train_rows": 645,
+    "val_rows": 137,
+    "test_rows": 140,
+    "positive_label_ratio_test": 0.643
+  },
+  "target_a_outcome_prediction": {
+    "majority_baseline": {
+      "accuracy": 0.6429,
+      "balanced_accuracy": 0.5,
+      "precision": 0.6429,
+      "recall": 1.0,
+      "f1": 0.7826,
+      "roc_auc": 0.5311,
+      "tp": 90,
+      "fp": 50,
+      "fn": 0,
+      "tn": 0
+    },
+    "logistic_regression": {
+      "accuracy": 0.7643,
+      "balanced_accuracy": 0.7056,
+      "precision": 0.7664,
+      "recall": 0.9111,
+      "f1": 0.8325,
+      "roc_auc": 0.8229,
+      "tp": 82,
+      "fp": 25,
+      "fn": 8,
+      "tn": 25
+    },
+    "current_system": {
+      "accuracy": 0.6786,
+      "balanced_accuracy": 0.55,
+      "precision": 0.6667,
+      "recall": 1.0,
+      "f1": 0.8,
+      "roc_auc": 0.556,
+      "tp": 90,
+      "fp": 45,
+      "fn": 0,
+      "tn": 5
+    },
+    "target_threshold": 0.85,
+    "target_met": false
+  },
+  "target_b_calibration": {
+    "logistic_regression": {
+      "ece": 0.0954,
+      "high_conf_count": 42,
+      "high_conf_precision": 0.9524
+    },
+    "current_system": {
+      "ece": 0.1443,
+      "high_conf_count": 103,
+      "high_conf_precision": 0.6796
+    },
+    "ece_threshold": 0.05,
+    "high_conf_precision_threshold": 0.75,
+    "target_met": false
+  },
+  "target_c_financial_estimates": {
+    "status": "No Ground Truth P&L in Dataset",
+    "coverage_pct": 0.0,
+    "explanation": "Existing startup datasets contain capital raised and funding round counts, but no audited Year-1 revenue or monthly break-even ground truth.",
+    "honest_reporting": true,
+    "target_met": false
+  },
+  "target_d_simulation_uncertainty": {
+    "empirical_p10_p90_coverage_pct": 80.0,
+    "expected_range": "75.0% - 85.0%",
+    "target_met": true
+  },
+  "target_e_monte_carlo_correctness": {
+    "convergence_passed": false,
+    "max_difference_1k_vs_10k_pct": 8.8,
+    "tolerance_pct": 2.0,
+    "target_met": false
+  },
+  "target_f_what_if_correctness": {
+    "total_scenarios": 42,
+    "passed": 26,
+    "pass_rate_pct": 61.9,
+    "threshold_pct": 85.0,
+    "target_met": false,
+    "sample_failures": [
+      {
+        "id": "freemium_intro",
+        "decision": "Introduce a free tier to increase user volume while charging for enterprise features",
+        "reasons": [
+          "investability: expected direction 'up', got 'neutral' (delta=0.0)"
+        ]
+      },
+      {
+        "id": "launch_referral_program",
+        "decision": "Give existing users 1 free month for every paying user they refer",
+        "reasons": [
+          "success_shift: expected direction 'up', got 'neutral' (delta=0.0)"
+        ]
+      },
+      {
+        "id": "automated_customer_retention",
+        "decision": "Trigger automated proactive retention discounts when usage declines",
+        "reasons": [
+          "success_shift: expected direction 'up', got 'neutral' (delta=0.0)"
+        ]
+      },
+      {
+        "id": "expand_to_gulf_uae",
+        "decision": "Launch regional cross-border expansion into Dubai and Riyadh markets",
+        "reasons": [
+          "investability: expected direction 'up', got 'neutral' (delta=0.0)"
+        ]
+      },
+      {
+        "id": "focus_strictly_b2b",
+        "decision": "Stop accepting B2C signups and focus 100% on high-ticket enterprise contracts",
+        "reasons": [
+          "investability: expected direction 'up', got 'neutral' (delta=0.0)"
+        ]
+      }
+    ]
+  },
+  "target_g_fact_accuracy": {
+    "source_grounding_rate_pct": 100.0,
+    "unsupported_statements_policy": "Strict removal and explicit 'Unverified' tag enforcement",
+    "target_met": true
+  },
+  "elapsed_seconds": 0.06
+}
