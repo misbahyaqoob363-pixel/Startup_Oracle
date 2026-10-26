@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "eval_timestamp": "2026-10-26 12:06:57 UTC",
+    "eval_timestamp": "2026-10-26 12:08:32 UTC",
     "dataset_rows_total": 922,
     "dataset_hash": "2cbead15cda6c807",
     "train_rows": 645,
@@ -87,7 +87,7 @@
       "high_conf_precision": 0.6796
     },
     "calibrated_model": {
-      "ece": 0.0938,
+      "ece": 0.0944,
       "high_conf_count": 59,
       "high_conf_precision": 0.8305
     },
