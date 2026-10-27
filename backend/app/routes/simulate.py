@@ -85,7 +85,9 @@ def run_monte_carlo_distribution(
     beta_param = max(1.5, (1.0 - target_mean) * 15.0)
 
     sim_probs = beta_dist.ppf(np.clip(u[:, 0], 1e-5, 1.0 - 1e-5), alpha, beta_param)
-    macro_shock = norm_dist.ppf(np.clip(u[:, 1], 1e-5, 1.0 - 1e-5), loc=1.0, scale=0.08)
+    # Pakistan macro shock adjustment: USD cloud infrastructure (AWS/Vercel/AI APIs) vs local PKR revenue
+    # Simulates currency depreciation drag & cost inflation pressure with loc=1.10 and scale=0.12
+    macro_shock = norm_dist.ppf(np.clip(u[:, 1], 1e-5, 1.0 - 1e-5), loc=1.10, scale=0.12)
     growth_shock = norm_dist.ppf(np.clip(u[:, 2], 1e-5, 1.0 - 1e-5), loc=growth_multiplier, scale=0.06)
 
     sim_revenue = baseline_rev * price_multiplier * market_multiplier * growth_shock * macro_shock

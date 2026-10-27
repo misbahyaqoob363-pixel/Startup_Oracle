@@ -1,0 +1,501 @@
+id,name,city,state_code,category_code,founded_at,funding_total_usd,funding_rounds,status,labels,primary_reason,is_bootstrap
+pk:1000,Abhi,Karachi,SD,fintech,1/1/2021,35000000,1,active,1,Strong product-market fit with earned wage access and digital lending for salaried workers.,0
+pk:1001,SadaPay,Islamabad,IS,fintech,1/1/2020,20000000,4,active,1,Rapid adoption of consumer neo-banking and mobile wallet debit cards.,0
+pk:1002,NayaPay,Islamabad,IS,fintech,1/1/2022,13000000,1,active,1,Successful B2C and merchant payment gateway network integration.,0
+pk:1003,PostEx,Lahore,PB,fintech,1/1/2019,15900000,3,active,1,Solved Cash-on-Delivery (COD) factoring and courier receivables for e-commerce merchants.,0
+pk:1004,PriceOye,Islamabad,IS,ecommerce,1/1/2020,10000000,3,active,1,Trusted consumer electronics marketplace eliminating counterfeits with transparent pricing.,0
+pk:1005,Bookme,Lahore,PB,travel,1/1/2022,7500500,4,active,1,"Dominant digital ticketing platform for buses, movies, events, and flights.",0
+pk:1006,Sastaticket.pk,Karachi,SD,travel,1/1/2020,6000000,2,active,1,Pioneered online travel aggregation and hotel bookings in Pakistan.,0
+pk:1007,Dawaai,Karachi,SD,healthtech,1/1/2022,9500000,2,active,1,Trusted digital pharmacy and healthcare delivery service across major urban centers.,0
+pk:1008,Tazah Technologies,Lahore,PB,agritech,1/1/2021,6500000,2,active,1,B2B agriculture supply chain marketplace connecting farmers directly with retailers.,0
+pk:1009,BridgeLinx,Lahore,PB,logistics,1/1/2019,10000000,4,active,1,Digital freight marketplace optimizing heavy transport and enterprise logistics.,0
+pk:1010,Truck It In,Karachi,SD,logistics,1/1/2021,17500000,1,active,1,Digitizing road freight operations and cargo matching across Pakistan's corridors.,0
+pk:1011,Qist Bazaar,Karachi,SD,ecommerce,1/1/2018,6800000,4,active,1,Innovative buy-now-pay-later (BNPL) platform for household appliances and electronics.,0
+pk:1012,AdalFi,Karachi,SD,fintech,1/1/2019,7500000,2,active,1,Enabling banks to offer digital lending products to retail and SME customers.,0
+pk:1013,Jugnu (Retailo Pakistan),Lahore,PB,ecommerce,1/1/2022,24400000,4,active,1,B2B e-commerce platform digitizing mom-and-pop kiryana stores.,0
+pk:1014,DigiKhata,Faisalabad,PB,software,1/1/2018,4000000,1,active,1,Leading digital ledger and bookkeeping app for Pakistani small businesses and merchants.,0
+pk:1015,BusCaro,Karachi,SD,logistics,1/1/2020,3000000,3,active,1,Safe employee and student daily transport booking and fleet management platform.,0
+pk:1016,Haball,Karachi,SD,fintech,1/1/2019,5500000,4,active,1,B2B supply chain fintech platform connecting corporate suppliers with distributors.,0
+pk:1017,Finja,Lahore,PB,fintech,1/1/2021,15000000,4,active,1,Pioneered digital working capital lending and collection tools for SMEs.,0
+pk:1018,Maqsad,Lahore,PB,edtech,1/1/2020,4200000,4,active,1,Mobile-first EdTech platform providing doubt-solving and test prep for students.,0
+pk:1019,Edkasa,Lahore,PB,edtech,1/1/2021,2500000,4,active,1,Online exam preparation and virtual classes for secondary school students.,0
+pk:1020,COLABS,Lahore,PB,enterprise,1/1/2018,6000000,3,active,1,Leading flexible workspace provider and community ecosystem for startups.,0
+pk:1021,Airlift Technologies,Lahore,PB,logistics,1/1/2022,85000000,3,closed,0,Aggressive quick-commerce scaling amidst global venture capital dry-up and high burn rate.,0
+pk:1022,Dastgyr,Lahore,PB,ecommerce,1/1/2022,37000000,1,closed,0,Rapid expansion challenges in B2B retail marketplace during macroeconomic downturn.,0
+pk:1023,Brandverse,Karachi,SD,enterprise,1/1/2019,6000000,4,acquired,1,Digitizing product master data for retail and e-commerce brands in Pakistan.,0
+pk:1024,CreditBook,Karachi,SD,fintech,1/1/2018,11000000,4,active,1,Digital ledger and cash flow management app for micro-merchants and SMEs.,0
+pk:1025,Safepay,Lahore,PB,fintech,1/1/2019,3000000,2,active,1,Cloud-native payment gateway and checkout infrastructure for digital merchants.,0
+pk:1026,DealCart,Karachi,SD,ecommerce,1/1/2018,4500000,2,active,1,Group buying and social e-commerce grocery platform catering to value-conscious households.,0
+pk:1027,Swag Kicks,Lahore,PB,ecommerce,1/1/2022,2000000,2,active,1,Second-hand thrift and lifestyle marketplace scaling sustainable fashion e-commerce.,0
+pk:1028,Rider,Karachi,SD,logistics,1/1/2021,3100000,4,active,1,Technology-driven logistics and last-mile delivery network for e-commerce.,0
+pk:1029,ezBike,Islamabad,IS,logistics,1/1/2021,1800000,3,active,1,Electric vehicle rental and green urban mobility network.,0
+pk:1030,TelloTalk,Islamabad,IS,software,1/1/2021,2200000,1,active,1,Locally developed secure messaging and communication app.,0
+pk:1031,Daftarkhavan,Lahore,PB,enterprise,1/1/2020,2500000,2,active,1,Pioneer co-working spaces supporting entrepreneurial hubs across Punjab.,0
+pk:1032,PakWheels,Lahore,PB,ecommerce,1/1/2018,3500000,4,acquired,1,Pakistan's premier automotive portal for car classifieds and reviews.,0
+pk:1033,Zameen.com,Lahore,PB,proptech,1/1/2019,29000000,4,active,1,Market-leading real estate portal transforming property search and transactions.,0
+pk:1034,Bazaar,Karachi,SD,ecommerce,1/1/2021,100000000,2,active,1,Digitizing traditional retail supply chains and wholesale grocery procurement.,0
+pk:1035,Markaz,Karachi,SD,ecommerce,1/1/2019,3100000,4,active,1,Social commerce reselling platform enabling micro-entrepreneurs to launch online stores.,0
+pk:1036,Bykea,Karachi,SD,logistics,1/1/2022,22000000,3,active,1,"On-demand transport, ride-hailing, and parcel delivery superapp.",0
+pk:1037,Ultra Network Pay,Karachi,SD,proptech,1/1/2018,22776,2,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,0
+pk:1038,Cyber Hub Technologies,Rawalpindi,PB,software,1/1/2022,80960,1,active,1,First-mover advantage in vertical digitization across secondary urban centers,0
+pk:1039,Smart Flow Ventures,Peshawar,IS,food_delivery,1/1/2020,5538,1,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,1
+pk:1040,Sindh Flow Direct,Rawalpindi,PB,proptech,1/1/2021,39630,2,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1041,Alpha Cart Pay,Quetta,IS,edtech,1/1/2024,15976,2,closed,0,Customer acquisition cost exceeding lifetime value in localized tier-2 markets,1
+pk:1042,Alpha Network Platform,Peshawar,IS,travel,1/1/2021,126562,1,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1043,Swift Flow Systems,Sargodha,PB,agritech,1/1/2024,7168,3,closed,0,Customer acquisition cost exceeding lifetime value in localized tier-2 markets,0
+pk:1044,Smart Retail Platform,Hyderabad,SD,logistics,1/1/2023,545990,1,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1045,Local Chain Systems,Hyderabad,SD,proptech,1/1/2018,103103,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1046,Chenab Hub Ventures,Islamabad,IS,enterprise,1/1/2018,167752,3,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1047,Tech Book Exchange,Quetta,IS,food_delivery,1/1/2021,28418,2,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1048,Sindh Flow Hub,Lahore,PB,software,1/1/2021,203098,2,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1049,Pak Flow Network,Karachi,SD,healthtech,1/1/2024,863807,3,active,1,First-mover advantage in vertical digitization across secondary urban centers,0
+pk:1050,Hyper Freight Exchange,Quetta,IS,healthtech,1/1/2024,215767,1,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1051,Beta Retail Logistics,Islamabad,IS,agritech,1/1/2020,64754,3,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1052,Swift Logistics Ventures,Lahore,PB,software,1/1/2020,567068,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1053,Apex Cart Platform,Bahawalpur,PB,proptech,1/1/2019,18174,1,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,0
+pk:1054,Local Agro Hub,Hyderabad,SD,enterprise,1/1/2021,100913,2,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1055,Chenab Book Solutions,Quetta,IS,agritech,1/1/2023,23312,1,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,1
+pk:1056,Ultra Retail Cart,Karachi,SD,fintech,1/1/2021,226088,1,acquired,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1057,Digital Agro Systems,Quetta,IS,software,1/1/2021,26795,3,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,0
+pk:1058,Digital Wallet Exchange,Multan,PB,logistics,1/1/2022,24933,2,closed,0,Severe working capital crunch due to extended B2B receivable cycles,1
+pk:1059,Tech Retail Solutions,Rawalpindi,PB,logistics,1/1/2021,307681,2,acquired,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1060,Ravi Health Network,Bahawalpur,PB,food_delivery,1/1/2024,10039,3,closed,0,Customer acquisition cost exceeding lifetime value in localized tier-2 markets,1
+pk:1061,Chenab Freight Logistics,Rawalpindi,PB,enterprise,1/1/2018,147826,2,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1062,Sindh Deliver Cart,Quetta,IS,fintech,1/1/2024,937113,3,acquired,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1063,Hyper Deliver Solutions,Sialkot,PB,travel,1/1/2024,175958,2,acquired,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1064,Smart Chain Labs,Peshawar,IS,food_delivery,1/1/2020,58202,3,acquired,1,First-mover advantage in vertical digitization across secondary urban centers,0
+pk:1065,Punjab Pay Platform,Multan,PB,logistics,1/1/2023,171458,2,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1066,Hyper Logistics Labs,Multan,PB,edtech,1/1/2021,94098,1,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1067,Beta Hub Systems,Islamabad,IS,enterprise,1/1/2021,43484,2,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1068,Hyper Deliver Network,Bahawalpur,PB,proptech,1/1/2023,20135,3,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1069,Local Agro Solutions,Gujrat,PB,proptech,1/1/2022,72601,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1070,Swift Retail Hub,Multan,PB,enterprise,1/1/2022,181959,2,active,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1071,Digital Chain Hub,Lahore,PB,agritech,1/1/2022,18462,3,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1072,Alpha Edu Labs,Gujrat,PB,edtech,1/1/2019,24272,3,acquired,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1073,Pak Deliver Hub,Sargodha,PB,agritech,1/1/2018,591093,3,acquired,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1074,Local Pay Network,Bahawalpur,PB,ecommerce,1/1/2021,172762,3,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1075,Nexus Network Direct,Bahawalpur,PB,fintech,1/1/2019,207599,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1076,Punjab Cart Ventures,Peshawar,IS,agritech,1/1/2022,100645,1,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1077,Metro Network Hub,Sialkot,PB,software,1/1/2019,116425,1,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,1
+pk:1078,Alpha Chain Solutions,Peshawar,IS,enterprise,1/1/2018,2720,2,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,1
+pk:1079,Smart Book Network,Lahore,PB,agritech,1/1/2018,486581,3,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1080,Chenab Cart Labs,Rawalpindi,PB,healthtech,1/1/2022,94697,1,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1081,Swift Hub Hub,Gujrat,PB,proptech,1/1/2020,174492,3,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1082,Global Pay Pay,Sialkot,PB,proptech,1/1/2019,50410,1,closed,0,Customer acquisition cost exceeding lifetime value in localized tier-2 markets,1
+pk:1083,Punjab Agro Logistics,Rawalpindi,PB,edtech,1/1/2023,11720,1,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,1
+pk:1084,Smart Logistics Systems,Multan,PB,logistics,1/1/2019,20434,2,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,0
+pk:1085,Sindh Hub Logistics,Karachi,SD,proptech,1/1/2024,306510,1,acquired,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1086,Hyper Store Group,Lahore,PB,edtech,1/1/2022,339008,1,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1087,Cyber Health Hub,Hyderabad,SD,healthtech,1/1/2019,252758,3,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1088,Digital Freight Solutions,Rawalpindi,PB,edtech,1/1/2020,477846,2,acquired,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1089,Nexus Health Pay,Quetta,IS,healthtech,1/1/2019,56680,2,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1090,Alpha Store Systems,Hyderabad,SD,edtech,1/1/2021,80635,1,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1091,Smart Wallet Network,Sargodha,PB,edtech,1/1/2019,32340,2,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,1
+pk:1092,Ultra Book Logistics,Rawalpindi,PB,enterprise,1/1/2024,315657,1,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1093,Hyper Hub Solutions,Karachi,SD,food_delivery,1/1/2018,78877,1,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1094,Beta Cart Hub,Peshawar,IS,healthtech,1/1/2018,298005,1,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1095,Digital Flow Network,Sargodha,PB,agritech,1/1/2021,237765,3,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1096,Punjab Health Exchange,Islamabad,IS,travel,1/1/2022,353983,2,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1097,Hyper Retail Platform,Rawalpindi,PB,healthtech,1/1/2019,341996,2,acquired,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1098,Ultra Wallet Direct,Islamabad,IS,fintech,1/1/2023,159305,3,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1099,Hyper Agro Logistics,Faisalabad,PB,proptech,1/1/2021,16937,1,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,1
+pk:1100,Ravi Pay Logistics,Hyderabad,SD,travel,1/1/2024,30779,3,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1101,Global Health Group,Faisalabad,PB,software,1/1/2020,121090,1,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1102,Indus Cart Hub,Rawalpindi,PB,fintech,1/1/2023,53962,1,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1103,Local Network Cart,Karachi,SD,ecommerce,1/1/2019,249491,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1104,Tech Deliver Cart,Hyderabad,SD,ecommerce,1/1/2020,343187,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1105,Tech Freight Group,Multan,PB,proptech,1/1/2022,18942,2,closed,0,Severe working capital crunch due to extended B2B receivable cycles,0
+pk:1106,Indus Edu Network,Peshawar,IS,travel,1/1/2023,37672,3,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1107,Alpha Chain Labs,Peshawar,IS,food_delivery,1/1/2018,2335,1,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,0
+pk:1108,Metro Network Network,Sialkot,PB,fintech,1/1/2024,169051,1,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1109,Apex Store Hub,Multan,PB,agritech,1/1/2022,184156,2,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1110,Pak Agro Exchange,Rawalpindi,PB,edtech,1/1/2023,148811,2,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1111,Prime Edu Network,Islamabad,IS,software,1/1/2021,1194633,3,acquired,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1112,Beta Health Solutions,Quetta,IS,edtech,1/1/2019,545077,3,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1113,Alpha Health Labs,Multan,PB,agritech,1/1/2021,156696,3,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1114,Digital Retail Exchange,Rawalpindi,PB,travel,1/1/2018,9665,2,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,0
+pk:1115,Apex Agro Platform,Gujrat,PB,fintech,1/1/2024,347014,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1116,Prime Book Group,Multan,PB,enterprise,1/1/2023,2820,2,closed,0,Customer acquisition cost exceeding lifetime value in localized tier-2 markets,0
+pk:1117,Global Store Technologies,Bahawalpur,PB,logistics,1/1/2022,285278,3,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1118,Digital Chain Cart,Islamabad,IS,healthtech,1/1/2023,68756,1,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1119,Ultra Deliver Group,Peshawar,IS,software,1/1/2024,139232,3,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1120,Hyper Flow Platform,Karachi,SD,healthtech,1/1/2023,24469,2,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,0
+pk:1121,Indus Deliver Labs,Faisalabad,PB,ecommerce,1/1/2022,463660,2,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1122,Alpha Book Platform,Lahore,PB,agritech,1/1/2019,302482,1,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1123,Smart Freight Systems,Sargodha,PB,software,1/1/2022,154546,3,acquired,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1124,Smart Pay Direct,Islamabad,IS,logistics,1/1/2022,266882,3,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1125,Nexus Health Exchange,Quetta,IS,enterprise,1/1/2019,603564,1,active,1,First-mover advantage in vertical digitization across secondary urban centers,0
+pk:1126,Ultra Store Solutions,Quetta,IS,travel,1/1/2022,20817,1,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,1
+pk:1127,Apex Flow Pay,Gujrat,PB,food_delivery,1/1/2023,281698,3,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1128,Digital Agro Hub,Gujrat,PB,agritech,1/1/2024,522261,1,active,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1129,Ravi Store Labs,Faisalabad,PB,food_delivery,1/1/2018,96142,2,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1130,Punjab Edu Technologies,Hyderabad,SD,fintech,1/1/2021,22111,3,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,0
+pk:1131,Swift Logistics Exchange,Rawalpindi,PB,software,1/1/2023,318276,2,active,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1132,Ravi Flow Platform,Lahore,PB,agritech,1/1/2024,177975,1,active,1,First-mover advantage in vertical digitization across secondary urban centers,0
+pk:1133,Swift Flow Logistics,Peshawar,IS,logistics,1/1/2018,471662,1,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1134,Cyber Deliver Network,Karachi,SD,ecommerce,1/1/2023,15095,1,closed,0,Severe working capital crunch due to extended B2B receivable cycles,1
+pk:1135,Beta Cart Systems,Lahore,PB,software,1/1/2019,73022,3,closed,0,Severe working capital crunch due to extended B2B receivable cycles,1
+pk:1136,Pak Edu Platform,Bahawalpur,PB,fintech,1/1/2024,13105,3,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,0
+pk:1137,Nexus Health Ventures,Rawalpindi,PB,logistics,1/1/2020,20338,2,closed,0,Severe working capital crunch due to extended B2B receivable cycles,1
+pk:1138,Digital Book Systems,Faisalabad,PB,healthtech,1/1/2024,119307,2,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1139,Ravi Cart Logistics,Islamabad,IS,agritech,1/1/2024,258442,1,acquired,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1140,Apex Freight Technologies,Islamabad,IS,enterprise,1/1/2023,370162,2,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1141,Ravi Chain Network,Faisalabad,PB,proptech,1/1/2023,3773,3,closed,0,Severe working capital crunch due to extended B2B receivable cycles,1
+pk:1142,Hyper Pay Network,Lahore,PB,food_delivery,1/1/2023,215739,2,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1143,Metro Network Labs,Sargodha,PB,fintech,1/1/2022,18712,2,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1144,Beta Pay Solutions,Rawalpindi,PB,food_delivery,1/1/2019,269737,2,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1145,Beta Book Group,Karachi,SD,food_delivery,1/1/2019,185332,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1146,Digital Retail Technologies,Bahawalpur,PB,edtech,1/1/2020,32285,2,acquired,1,First-mover advantage in vertical digitization across secondary urban centers,0
+pk:1147,Global Deliver Direct,Faisalabad,PB,ecommerce,1/1/2024,203529,3,acquired,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1148,Alpha Deliver Solutions,Gujrat,PB,agritech,1/1/2020,50350,1,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1149,Smart Book Technologies,Sialkot,PB,proptech,1/1/2018,99435,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1150,Nexus Network Ventures,Peshawar,IS,logistics,1/1/2020,40163,2,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,0
+pk:1151,Local Cart Hub,Bahawalpur,PB,travel,1/1/2018,3678,3,closed,0,Severe working capital crunch due to extended B2B receivable cycles,1
+pk:1152,Local Wallet Group,Islamabad,IS,software,1/1/2023,299621,2,acquired,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1153,Ultra Store Pay,Hyderabad,SD,proptech,1/1/2024,236682,1,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1154,Ravi Health Labs,Peshawar,IS,healthtech,1/1/2020,57786,3,acquired,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1155,Chenab Edu Network,Karachi,SD,travel,1/1/2021,942,1,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,0
+pk:1156,Alpha Book Group,Gujrat,PB,enterprise,1/1/2021,184926,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1157,Smart Pay Solutions,Sargodha,PB,proptech,1/1/2019,13510,2,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,0
+pk:1158,Smart Hub Technologies,Islamabad,IS,travel,1/1/2022,10796,2,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,1
+pk:1159,Cyber Deliver Pay,Sialkot,PB,proptech,1/1/2022,97006,1,active,1,First-mover advantage in vertical digitization across secondary urban centers,0
+pk:1160,Sindh Hub Cart,Quetta,IS,fintech,1/1/2018,68212,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1161,Prime Freight Solutions,Sialkot,PB,software,1/1/2022,641611,1,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1162,Beta Edu Group,Quetta,IS,travel,1/1/2021,113170,3,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,1
+pk:1163,Ravi Cart Logistics,Gujrat,PB,travel,1/1/2019,64816,3,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1164,Alpha Agro Exchange,Peshawar,IS,ecommerce,1/1/2022,196899,3,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1165,Ultra Pay Cart,Lahore,PB,software,1/1/2022,15561,3,closed,0,Customer acquisition cost exceeding lifetime value in localized tier-2 markets,0
+pk:1166,Metro Wallet Hub,Karachi,SD,travel,1/1/2022,7717,1,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,0
+pk:1167,Punjab Chain Labs,Sialkot,PB,software,1/1/2021,33220,3,closed,0,Severe working capital crunch due to extended B2B receivable cycles,0
+pk:1168,Alpha Retail Labs,Karachi,SD,edtech,1/1/2022,2898,1,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,1
+pk:1169,Nexus Hub Cart,Sargodha,PB,logistics,1/1/2020,10685,1,closed,0,Severe working capital crunch due to extended B2B receivable cycles,0
+pk:1170,Beta Deliver Network,Quetta,IS,ecommerce,1/1/2020,49965,1,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1171,Apex Logistics Direct,Multan,PB,enterprise,1/1/2020,81307,3,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,1
+pk:1172,Apex Retail Direct,Rawalpindi,PB,enterprise,1/1/2022,355713,3,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1173,Smart Wallet Direct,Lahore,PB,food_delivery,1/1/2022,75167,3,acquired,1,First-mover advantage in vertical digitization across secondary urban centers,0
+pk:1174,Indus Wallet Platform,Gujrat,PB,food_delivery,1/1/2024,10458,2,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,1
+pk:1175,Metro Logistics Systems,Karachi,SD,agritech,1/1/2019,261318,2,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1176,Ultra Pay Cart,Sargodha,PB,agritech,1/1/2024,195475,1,acquired,1,First-mover advantage in vertical digitization across secondary urban centers,0
+pk:1177,Beta Freight Network,Hyderabad,SD,proptech,1/1/2022,49618,1,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1178,Prime Edu Platform,Sargodha,PB,travel,1/1/2023,32194,3,active,1,First-mover advantage in vertical digitization across secondary urban centers,0
+pk:1179,Hyper Wallet Pay,Quetta,IS,healthtech,1/1/2023,48685,3,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,0
+pk:1180,Sindh Book Solutions,Gujrat,PB,edtech,1/1/2018,62932,2,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1181,Cyber Book Group,Bahawalpur,PB,food_delivery,1/1/2023,37469,2,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,1
+pk:1182,Sindh Hub Pay,Rawalpindi,PB,software,1/1/2023,23970,2,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,1
+pk:1183,Local Logistics Systems,Sialkot,PB,edtech,1/1/2022,50067,2,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1184,Global Retail Logistics,Lahore,PB,software,1/1/2023,243172,3,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1185,Global Hub Ventures,Lahore,PB,edtech,1/1/2018,32209,1,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,0
+pk:1186,Digital Retail Exchange,Multan,PB,agritech,1/1/2021,314047,1,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1187,Pak Store Logistics,Lahore,PB,agritech,1/1/2023,92749,2,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1188,Punjab Network Platform,Bahawalpur,PB,ecommerce,1/1/2023,3316,1,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,1
+pk:1189,Swift Freight Ventures,Karachi,SD,software,1/1/2023,24541,3,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,1
+pk:1190,Swift Book Systems,Faisalabad,PB,edtech,1/1/2024,15051,1,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,0
+pk:1191,Digital Book Technologies,Multan,PB,enterprise,1/1/2019,145508,3,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1192,Metro Hub Group,Sargodha,PB,enterprise,1/1/2019,23928,2,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1193,Alpha Retail Group,Sialkot,PB,travel,1/1/2022,59514,1,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1194,Tech Flow Platform,Bahawalpur,PB,ecommerce,1/1/2021,32472,1,closed,0,Customer acquisition cost exceeding lifetime value in localized tier-2 markets,0
+pk:1195,Local Wallet Systems,Bahawalpur,PB,software,1/1/2021,159307,2,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1196,Metro Pay Technologies,Faisalabad,PB,edtech,1/1/2023,984023,1,acquired,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1197,Smart Pay Group,Rawalpindi,PB,ecommerce,1/1/2021,266632,2,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1198,Alpha Agro Exchange,Sargodha,PB,food_delivery,1/1/2021,424201,2,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1199,Hyper Book Ventures,Sialkot,PB,fintech,1/1/2021,226,1,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,0
+pk:1200,Global Network Network,Multan,PB,proptech,1/1/2018,236363,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1201,Global Chain Solutions,Sialkot,PB,edtech,1/1/2024,22472,1,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1202,Hyper Flow Group,Bahawalpur,PB,software,1/1/2020,420402,1,acquired,1,First-mover advantage in vertical digitization across secondary urban centers,0
+pk:1203,Digital Pay Ventures,Rawalpindi,PB,agritech,1/1/2023,219331,1,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1204,Alpha Flow Solutions,Islamabad,IS,proptech,1/1/2020,145745,2,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1205,Ultra Hub Ventures,Peshawar,IS,software,1/1/2023,149217,3,active,1,First-mover advantage in vertical digitization across secondary urban centers,0
+pk:1206,Smart Logistics Technologies,Gujrat,PB,enterprise,1/1/2023,56736,1,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1207,Tech Pay Solutions,Peshawar,IS,enterprise,1/1/2019,28740,1,closed,0,Severe working capital crunch due to extended B2B receivable cycles,1
+pk:1208,Tech Deliver Solutions,Bahawalpur,PB,travel,1/1/2018,29241,3,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,1
+pk:1209,Digital Agro Hub,Sialkot,PB,proptech,1/1/2018,49701,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1210,Smart Store Hub,Sargodha,PB,food_delivery,1/1/2023,225257,3,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1211,Ultra Hub Ventures,Peshawar,IS,logistics,1/1/2022,11776,3,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,1
+pk:1212,Swift Freight Hub,Islamabad,IS,food_delivery,1/1/2021,172793,2,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1213,Sindh Deliver Cart,Gujrat,PB,fintech,1/1/2019,110538,2,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1214,Local Agro Technologies,Rawalpindi,PB,agritech,1/1/2021,304534,3,acquired,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1215,Ravi Edu Direct,Peshawar,IS,healthtech,1/1/2020,6975,3,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,0
+pk:1216,Smart Health Network,Karachi,SD,agritech,1/1/2022,82058,3,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1217,Nexus Retail Labs,Faisalabad,PB,fintech,1/1/2018,767077,2,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1218,Local Network Platform,Sargodha,PB,enterprise,1/1/2019,330401,2,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1219,Pak Chain Group,Sargodha,PB,proptech,1/1/2023,15517,1,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1220,Tech Network Group,Gujrat,PB,food_delivery,1/1/2019,57570,3,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,1
+pk:1221,Ultra Deliver Network,Faisalabad,PB,enterprise,1/1/2019,35082,1,acquired,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1222,Alpha Freight Solutions,Islamabad,IS,fintech,1/1/2024,168297,3,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1223,Global Network Ventures,Sargodha,PB,food_delivery,1/1/2024,896026,1,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1224,Apex Health Logistics,Peshawar,IS,food_delivery,1/1/2023,962877,3,acquired,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1225,Beta Network Platform,Sargodha,PB,agritech,1/1/2018,464223,1,active,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1226,Prime Edu Systems,Sargodha,PB,ecommerce,1/1/2020,27686,1,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,0
+pk:1227,Nexus Pay Network,Multan,PB,proptech,1/1/2019,236421,2,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1228,Punjab Edu Cart,Faisalabad,PB,software,1/1/2022,33591,1,acquired,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1229,Cyber Network Cart,Sialkot,PB,enterprise,1/1/2021,10676,3,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,1
+pk:1230,Smart Edu Pay,Islamabad,IS,software,1/1/2018,282257,1,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1231,Chenab Health Exchange,Karachi,SD,software,1/1/2023,3415,2,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,0
+pk:1232,Metro Flow Platform,Karachi,SD,fintech,1/1/2018,100028,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1233,Chenab Wallet Platform,Gujrat,PB,agritech,1/1/2024,4411,2,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,1
+pk:1234,Chenab Network Pay,Lahore,PB,proptech,1/1/2023,212745,2,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1235,Cyber Edu Systems,Sialkot,PB,healthtech,1/1/2019,48397,2,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1236,Apex Store Technologies,Sialkot,PB,edtech,1/1/2023,201469,2,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1237,Chenab Cart Network,Sialkot,PB,edtech,1/1/2019,106625,1,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1238,Smart Chain Pay,Bahawalpur,PB,agritech,1/1/2020,37334,2,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1239,Indus Freight Network,Rawalpindi,PB,logistics,1/1/2019,62589,1,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1240,Tech Store Platform,Islamabad,IS,food_delivery,1/1/2024,40881,1,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1241,Swift Deliver Solutions,Rawalpindi,PB,enterprise,1/1/2021,53172,2,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1242,Alpha Logistics Cart,Sargodha,PB,logistics,1/1/2022,121931,2,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1243,Punjab Wallet Direct,Rawalpindi,PB,edtech,1/1/2024,21815,1,closed,0,Severe working capital crunch due to extended B2B receivable cycles,0
+pk:1244,Ravi Network Technologies,Sargodha,PB,healthtech,1/1/2018,28359,3,active,1,First-mover advantage in vertical digitization across secondary urban centers,0
+pk:1245,Global Freight Hub,Faisalabad,PB,enterprise,1/1/2021,42209,2,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1246,Prime Hub Systems,Sargodha,PB,edtech,1/1/2018,640725,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1247,Prime Flow Technologies,Bahawalpur,PB,ecommerce,1/1/2022,979,3,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,1
+pk:1248,Nexus Book Exchange,Quetta,IS,ecommerce,1/1/2020,28795,1,acquired,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1249,Pak Edu Hub,Quetta,IS,software,1/1/2020,266984,3,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1250,Alpha Logistics Hub,Quetta,IS,proptech,1/1/2024,970628,3,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1251,Indus Book Labs,Rawalpindi,PB,healthtech,1/1/2023,304100,3,acquired,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1252,Hyper Freight Group,Quetta,IS,food_delivery,1/1/2018,27516,2,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,0
+pk:1253,Prime Store Ventures,Gujrat,PB,enterprise,1/1/2021,706482,3,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1254,Smart Agro Pay,Karachi,SD,travel,1/1/2024,38488,1,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1255,Digital Chain Labs,Sialkot,PB,fintech,1/1/2021,6883,3,closed,0,Customer acquisition cost exceeding lifetime value in localized tier-2 markets,1
+pk:1256,Ravi Cart Labs,Peshawar,IS,enterprise,1/1/2022,62809,1,closed,0,Severe working capital crunch due to extended B2B receivable cycles,0
+pk:1257,Nexus Wallet Group,Peshawar,IS,enterprise,1/1/2018,54064,2,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1258,Smart Pay Technologies,Sargodha,PB,healthtech,1/1/2024,355513,1,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1259,Alpha Hub Solutions,Quetta,IS,logistics,1/1/2023,181491,3,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1260,Alpha Freight Group,Gujrat,PB,proptech,1/1/2020,71652,1,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1261,Sindh Retail Labs,Karachi,SD,travel,1/1/2020,286229,2,active,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1262,Smart Store Systems,Faisalabad,PB,edtech,1/1/2018,45808,2,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,0
+pk:1263,Punjab Agro Ventures,Faisalabad,PB,travel,1/1/2022,46124,2,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,0
+pk:1264,Metro Logistics Labs,Quetta,IS,edtech,1/1/2023,114360,3,acquired,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1265,Beta Wallet Systems,Bahawalpur,PB,food_delivery,1/1/2022,117942,2,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1266,Alpha Retail Labs,Peshawar,IS,agritech,1/1/2023,200009,2,acquired,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1267,Indus Flow Cart,Islamabad,IS,edtech,1/1/2023,289025,1,acquired,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1268,Indus Retail Logistics,Faisalabad,PB,enterprise,1/1/2018,68800,3,acquired,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1269,Tech Book Ventures,Bahawalpur,PB,edtech,1/1/2021,124376,3,acquired,1,First-mover advantage in vertical digitization across secondary urban centers,0
+pk:1270,Beta Freight Cart,Bahawalpur,PB,travel,1/1/2018,615401,1,acquired,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1271,Sindh Hub Direct,Lahore,PB,edtech,1/1/2020,160994,1,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1272,Sindh Wallet Labs,Islamabad,IS,healthtech,1/1/2022,5147,2,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,1
+pk:1273,Metro Health Labs,Faisalabad,PB,enterprise,1/1/2021,60029,2,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,0
+pk:1274,Digital Chain Pay,Bahawalpur,PB,food_delivery,1/1/2022,26747,2,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,0
+pk:1275,Apex Wallet Exchange,Bahawalpur,PB,enterprise,1/1/2023,488434,3,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1276,Smart Health Pay,Sialkot,PB,agritech,1/1/2020,27940,1,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1277,Ultra Flow Direct,Peshawar,IS,edtech,1/1/2021,551,3,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,1
+pk:1278,Ravi Network Labs,Bahawalpur,PB,software,1/1/2022,277475,2,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1279,Alpha Deliver Solutions,Islamabad,IS,logistics,1/1/2022,23445,1,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,0
+pk:1280,Ravi Logistics Labs,Sialkot,PB,enterprise,1/1/2022,172537,2,acquired,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1281,Global Store Platform,Multan,PB,ecommerce,1/1/2018,32051,2,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1282,Punjab Health Ventures,Karachi,SD,proptech,1/1/2024,121125,2,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1283,Tech Deliver Exchange,Bahawalpur,PB,travel,1/1/2024,25670,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1284,Metro Wallet Systems,Multan,PB,software,1/1/2021,230544,2,active,1,First-mover advantage in vertical digitization across secondary urban centers,0
+pk:1285,Prime Deliver Labs,Bahawalpur,PB,proptech,1/1/2021,175821,1,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1286,Sindh Health Platform,Faisalabad,PB,enterprise,1/1/2022,11967,3,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,0
+pk:1287,Local Network Group,Quetta,IS,food_delivery,1/1/2024,216342,3,acquired,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1288,Nexus Pay Labs,Bahawalpur,PB,agritech,1/1/2022,51312,3,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1289,Global Deliver Exchange,Lahore,PB,ecommerce,1/1/2020,105414,1,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1290,Beta Wallet Exchange,Islamabad,IS,food_delivery,1/1/2024,17590,1,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,1
+pk:1291,Ravi Wallet Logistics,Karachi,SD,agritech,1/1/2024,97530,3,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,1
+pk:1292,Sindh Flow Systems,Sialkot,PB,agritech,1/1/2020,2068,1,closed,0,Customer acquisition cost exceeding lifetime value in localized tier-2 markets,0
+pk:1293,Prime Logistics Exchange,Karachi,SD,edtech,1/1/2019,90477,3,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1294,Prime Agro Group,Karachi,SD,edtech,1/1/2022,10207,2,closed,0,Severe working capital crunch due to extended B2B receivable cycles,0
+pk:1295,Ravi Cart Systems,Karachi,SD,food_delivery,1/1/2018,57455,3,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1296,Hyper Agro Pay,Hyderabad,SD,travel,1/1/2019,41995,3,acquired,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1297,Tech Edu Exchange,Sialkot,PB,agritech,1/1/2021,377851,2,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1298,Beta Freight Hub,Islamabad,IS,food_delivery,1/1/2021,226779,1,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1299,Sindh Chain Logistics,Karachi,SD,logistics,1/1/2020,27772,2,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,1
+pk:1300,Beta Wallet Systems,Rawalpindi,PB,software,1/1/2021,121464,1,active,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1301,Digital Network Exchange,Peshawar,IS,edtech,1/1/2020,8640,2,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,1
+pk:1302,Chenab Hub Platform,Sialkot,PB,travel,1/1/2024,167146,2,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1303,Ravi Hub Systems,Quetta,IS,ecommerce,1/1/2018,17496,2,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1304,Sindh Store Direct,Sialkot,PB,agritech,1/1/2018,434503,1,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1305,Prime Deliver Platform,Sargodha,PB,ecommerce,1/1/2023,127137,2,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1306,Ravi Agro Systems,Rawalpindi,PB,logistics,1/1/2022,282550,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1307,Hyper Pay Group,Lahore,PB,software,1/1/2023,127573,2,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1308,Prime Cart Labs,Faisalabad,PB,edtech,1/1/2018,214558,1,acquired,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1309,Swift Chain Pay,Faisalabad,PB,edtech,1/1/2019,88310,2,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,1
+pk:1310,Prime Flow Group,Peshawar,IS,edtech,1/1/2022,73710,2,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1311,Nexus Cart Pay,Gujrat,PB,ecommerce,1/1/2023,143100,3,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1312,Chenab Deliver Solutions,Sargodha,PB,edtech,1/1/2021,1269,1,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,0
+pk:1313,Ravi Agro Solutions,Gujrat,PB,travel,1/1/2018,80096,1,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1314,Ravi Cart Direct,Peshawar,IS,enterprise,1/1/2023,17008,3,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,1
+pk:1315,Digital Hub Solutions,Quetta,IS,logistics,1/1/2022,491349,1,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1316,Smart Network Platform,Bahawalpur,PB,proptech,1/1/2024,412380,3,acquired,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1317,Chenab Pay Technologies,Karachi,SD,agritech,1/1/2022,136848,3,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1318,Nexus Logistics Solutions,Lahore,PB,proptech,1/1/2024,292139,1,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1319,Punjab Cart Direct,Sargodha,PB,proptech,1/1/2018,44902,3,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1320,Chenab Health Direct,Rawalpindi,PB,fintech,1/1/2018,368239,1,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1321,Sindh Book Solutions,Peshawar,IS,proptech,1/1/2024,41259,1,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,0
+pk:1322,Ravi Health Direct,Karachi,SD,agritech,1/1/2023,79421,2,acquired,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1323,Local Pay Network,Islamabad,IS,food_delivery,1/1/2020,91799,1,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1324,Pak Deliver Platform,Karachi,SD,software,1/1/2018,222545,1,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1325,Indus Hub Labs,Bahawalpur,PB,fintech,1/1/2023,98286,3,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1326,Beta Retail Hub,Quetta,IS,fintech,1/1/2024,21700,1,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,0
+pk:1327,Alpha Wallet Group,Quetta,IS,travel,1/1/2020,44187,2,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1328,Apex Cart Technologies,Multan,PB,travel,1/1/2022,148828,2,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1329,Apex Chain Hub,Islamabad,IS,enterprise,1/1/2018,1069061,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1330,Tech Wallet Systems,Lahore,PB,edtech,1/1/2022,48481,2,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1331,Ravi Book Platform,Islamabad,IS,logistics,1/1/2019,75041,1,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1332,Local Agro Pay,Hyderabad,SD,enterprise,1/1/2020,51122,1,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1333,Global Logistics Network,Sargodha,PB,ecommerce,1/1/2019,86474,3,acquired,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1334,Ravi Deliver Pay,Rawalpindi,PB,ecommerce,1/1/2022,489908,2,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1335,Smart Freight Pay,Multan,PB,healthtech,1/1/2018,174400,1,acquired,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1336,Local Health Solutions,Islamabad,IS,logistics,1/1/2023,34670,3,active,1,First-mover advantage in vertical digitization across secondary urban centers,0
+pk:1337,Metro Health Direct,Lahore,PB,software,1/1/2020,201156,2,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1338,Ravi Wallet Direct,Karachi,SD,logistics,1/1/2020,194007,3,acquired,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1339,Chenab Hub Solutions,Lahore,PB,ecommerce,1/1/2020,69988,1,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1340,Digital Hub Platform,Karachi,SD,edtech,1/1/2019,271536,2,acquired,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1341,Local Pay Ventures,Quetta,IS,logistics,1/1/2020,646405,2,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1342,Hyper Deliver Platform,Peshawar,IS,logistics,1/1/2024,374327,1,acquired,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1343,Nexus Agro Pay,Sialkot,PB,ecommerce,1/1/2019,23772,2,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,0
+pk:1344,Metro Wallet Exchange,Hyderabad,SD,logistics,1/1/2022,214983,2,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1345,Indus Book Exchange,Karachi,SD,software,1/1/2023,384126,2,active,1,First-mover advantage in vertical digitization across secondary urban centers,0
+pk:1346,Smart Deliver Pay,Karachi,SD,enterprise,1/1/2023,84207,1,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1347,Swift Flow Solutions,Sialkot,PB,healthtech,1/1/2018,63319,1,active,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1348,Hyper Edu Platform,Gujrat,PB,proptech,1/1/2019,20222,2,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,1
+pk:1349,Digital Logistics Hub,Quetta,IS,edtech,1/1/2024,40556,2,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1350,Digital Pay Technologies,Quetta,IS,fintech,1/1/2024,78366,1,acquired,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1351,Ultra Retail Exchange,Multan,PB,ecommerce,1/1/2023,380691,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1352,Global Store Solutions,Hyderabad,SD,logistics,1/1/2021,417802,2,acquired,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1353,Smart Cart Solutions,Multan,PB,software,1/1/2024,2338,2,closed,0,Severe working capital crunch due to extended B2B receivable cycles,1
+pk:1354,Apex Freight Platform,Rawalpindi,PB,healthtech,1/1/2020,5047,1,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,1
+pk:1355,Prime Agro Systems,Islamabad,IS,logistics,1/1/2023,24877,3,acquired,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1356,Prime Cart Technologies,Islamabad,IS,food_delivery,1/1/2022,306831,1,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1357,Punjab Retail Ventures,Sialkot,PB,edtech,1/1/2021,439314,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1358,Smart Pay Ventures,Quetta,IS,software,1/1/2023,283338,1,acquired,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1359,Pak Logistics Hub,Bahawalpur,PB,travel,1/1/2022,26969,3,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1360,Digital Hub Hub,Multan,PB,software,1/1/2020,30893,1,closed,0,Severe working capital crunch due to extended B2B receivable cycles,1
+pk:1361,Beta Flow Pay,Multan,PB,agritech,1/1/2019,139759,2,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1362,Chenab Edu Pay,Lahore,PB,software,1/1/2019,404163,3,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1363,Prime Pay Hub,Multan,PB,enterprise,1/1/2024,84432,2,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1364,Local Retail Direct,Rawalpindi,PB,agritech,1/1/2018,437815,3,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1365,Nexus Hub Exchange,Hyderabad,SD,agritech,1/1/2019,30958,2,closed,0,Customer acquisition cost exceeding lifetime value in localized tier-2 markets,1
+pk:1366,Tech Chain Platform,Bahawalpur,PB,proptech,1/1/2021,940256,2,acquired,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1367,Prime Flow Direct,Gujrat,PB,enterprise,1/1/2020,209791,1,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1368,Smart Agro Group,Quetta,IS,agritech,1/1/2018,239251,1,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1369,Beta Deliver Exchange,Bahawalpur,PB,food_delivery,1/1/2019,30751,1,closed,0,Severe working capital crunch due to extended B2B receivable cycles,1
+pk:1370,Chenab Logistics Ventures,Hyderabad,SD,software,1/1/2019,648703,3,active,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1371,Ravi Wallet Hub,Multan,PB,edtech,1/1/2023,35767,1,closed,0,Severe working capital crunch due to extended B2B receivable cycles,1
+pk:1372,Sindh Wallet Exchange,Sargodha,PB,software,1/1/2018,25254,3,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1373,Global Freight Pay,Bahawalpur,PB,edtech,1/1/2020,217416,2,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1374,Local Book Hub,Sialkot,PB,fintech,1/1/2019,30177,2,acquired,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1375,Indus Hub Direct,Sargodha,PB,fintech,1/1/2019,115573,3,acquired,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1376,Apex Deliver Cart,Faisalabad,PB,ecommerce,1/1/2019,319055,2,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1377,Local Store Hub,Gujrat,PB,agritech,1/1/2024,536263,3,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1378,Apex Chain Group,Karachi,SD,enterprise,1/1/2020,35052,1,acquired,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1379,Local Hub Logistics,Gujrat,PB,agritech,1/1/2019,116445,3,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1380,Swift Flow Network,Faisalabad,PB,agritech,1/1/2024,62656,3,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,0
+pk:1381,Hyper Pay Logistics,Faisalabad,PB,agritech,1/1/2019,122435,1,acquired,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1382,Smart Logistics Systems,Peshawar,IS,proptech,1/1/2019,34835,1,closed,0,Customer acquisition cost exceeding lifetime value in localized tier-2 markets,0
+pk:1383,Punjab Deliver Logistics,Sialkot,PB,agritech,1/1/2022,129758,3,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1384,Indus Cart Logistics,Bahawalpur,PB,enterprise,1/1/2022,73181,2,closed,0,Customer acquisition cost exceeding lifetime value in localized tier-2 markets,1
+pk:1385,Apex Logistics Technologies,Faisalabad,PB,software,1/1/2023,95563,1,active,1,First-mover advantage in vertical digitization across secondary urban centers,0
+pk:1386,Tech Cart Hub,Lahore,PB,logistics,1/1/2021,365600,2,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1387,Apex Logistics Network,Karachi,SD,food_delivery,1/1/2024,24293,1,active,1,First-mover advantage in vertical digitization across secondary urban centers,0
+pk:1388,Ravi Wallet Ventures,Sialkot,PB,food_delivery,1/1/2019,104938,3,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1389,Ravi Hub Systems,Islamabad,IS,logistics,1/1/2023,57420,3,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1390,Tech Store Hub,Sargodha,PB,enterprise,1/1/2018,467751,3,acquired,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1391,Cyber Book Exchange,Faisalabad,PB,enterprise,1/1/2018,302503,3,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1392,Apex Network Direct,Karachi,SD,food_delivery,1/1/2018,213005,3,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1393,Ravi Agro Exchange,Lahore,PB,ecommerce,1/1/2018,52769,3,acquired,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1394,Nexus Freight Platform,Hyderabad,SD,edtech,1/1/2023,29652,1,closed,0,Customer acquisition cost exceeding lifetime value in localized tier-2 markets,0
+pk:1395,Prime Hub Ventures,Sargodha,PB,edtech,1/1/2018,783177,3,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1396,Cyber Freight Logistics,Peshawar,IS,ecommerce,1/1/2021,146749,2,active,1,First-mover advantage in vertical digitization across secondary urban centers,0
+pk:1397,Global Logistics Network,Quetta,IS,proptech,1/1/2020,385656,1,acquired,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1398,Pak Flow Group,Islamabad,IS,healthtech,1/1/2023,268491,3,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1399,Cyber Book Direct,Gujrat,PB,food_delivery,1/1/2023,89151,3,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1400,Nexus Edu Cart,Quetta,IS,enterprise,1/1/2020,372749,2,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1401,Nexus Chain Solutions,Lahore,PB,healthtech,1/1/2023,102068,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1402,Digital Agro Exchange,Quetta,IS,travel,1/1/2020,32530,2,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1403,Punjab Wallet Platform,Faisalabad,PB,ecommerce,1/1/2023,237630,1,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1404,Ultra Freight Labs,Sialkot,PB,food_delivery,1/1/2018,134609,2,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1405,Alpha Chain Cart,Sialkot,PB,healthtech,1/1/2020,189542,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1406,Sindh Network Technologies,Sialkot,PB,logistics,1/1/2023,82784,2,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1407,Swift Book Logistics,Multan,PB,agritech,1/1/2020,34316,3,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1408,Ravi Pay Exchange,Islamabad,IS,edtech,1/1/2023,240418,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1409,Punjab Hub Systems,Lahore,PB,logistics,1/1/2023,48643,3,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1410,Metro Pay Cart,Sialkot,PB,ecommerce,1/1/2018,189898,3,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1411,Metro Store Logistics,Gujrat,PB,edtech,1/1/2020,2686,2,closed,0,Severe working capital crunch due to extended B2B receivable cycles,0
+pk:1412,Chenab Book Hub,Sialkot,PB,agritech,1/1/2020,272071,1,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1413,Prime Network Technologies,Faisalabad,PB,software,1/1/2024,356156,3,acquired,1,First-mover advantage in vertical digitization across secondary urban centers,0
+pk:1414,Digital Agro Direct,Karachi,SD,software,1/1/2018,125597,3,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1415,Cyber Edu Labs,Karachi,SD,edtech,1/1/2023,151046,3,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1416,Pak Edu Group,Hyderabad,SD,software,1/1/2022,107760,2,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1417,Swift Flow Pay,Bahawalpur,PB,ecommerce,1/1/2022,27450,2,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,1
+pk:1418,Global Book Pay,Multan,PB,proptech,1/1/2022,168154,3,active,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1419,Punjab Freight Exchange,Hyderabad,SD,proptech,1/1/2020,86634,2,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1420,Tech Flow Platform,Islamabad,IS,edtech,1/1/2022,75284,1,acquired,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1421,Ravi Pay Platform,Islamabad,IS,agritech,1/1/2021,342819,3,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1422,Ravi Hub Labs,Faisalabad,PB,software,1/1/2021,9196,2,closed,0,Customer acquisition cost exceeding lifetime value in localized tier-2 markets,0
+pk:1423,Apex Network Platform,Lahore,PB,ecommerce,1/1/2022,114756,3,active,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1424,Prime Health Hub,Gujrat,PB,enterprise,1/1/2023,48933,1,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,0
+pk:1425,Prime Hub Hub,Peshawar,IS,agritech,1/1/2024,40010,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1426,Beta Chain Technologies,Multan,PB,edtech,1/1/2019,18862,3,active,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1427,Apex Freight Pay,Islamabad,IS,agritech,1/1/2023,62624,3,active,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1428,Indus Health Cart,Bahawalpur,PB,software,1/1/2023,177782,1,acquired,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1429,Apex Deliver Labs,Lahore,PB,fintech,1/1/2019,173233,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1430,Smart Retail Solutions,Rawalpindi,PB,enterprise,1/1/2022,250578,2,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1431,Swift Network Solutions,Peshawar,IS,healthtech,1/1/2018,23626,3,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,1
+pk:1432,Tech Hub Hub,Hyderabad,SD,proptech,1/1/2018,17005,1,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1433,Cyber Store Network,Bahawalpur,PB,logistics,1/1/2020,166676,3,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1434,Smart Freight Network,Hyderabad,SD,healthtech,1/1/2020,223696,2,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1435,Beta Chain Ventures,Quetta,IS,agritech,1/1/2022,19718,2,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,0
+pk:1436,Smart Health Systems,Sargodha,PB,travel,1/1/2023,133257,2,active,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1437,Metro Book Pay,Faisalabad,PB,travel,1/1/2023,261725,3,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1438,Hyper Store Pay,Bahawalpur,PB,fintech,1/1/2021,19875,1,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,1
+pk:1439,Alpha Retail Logistics,Peshawar,IS,proptech,1/1/2021,368,1,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,0
+pk:1440,Prime Freight Pay,Multan,PB,proptech,1/1/2022,35544,2,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,1
+pk:1441,Alpha Agro Exchange,Gujrat,PB,proptech,1/1/2018,264499,1,active,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1442,Local Network Pay,Hyderabad,SD,ecommerce,1/1/2019,43693,3,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1443,Hyper Retail Cart,Multan,PB,food_delivery,1/1/2018,574600,2,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1444,Ravi Network Cart,Sargodha,PB,travel,1/1/2024,76477,3,acquired,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1445,Beta Deliver Systems,Gujrat,PB,healthtech,1/1/2022,47646,3,acquired,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1446,Ravi Retail Network,Rawalpindi,PB,software,1/1/2023,38285,3,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,1
+pk:1447,Swift Deliver Logistics,Multan,PB,fintech,1/1/2023,7159,3,closed,0,Customer acquisition cost exceeding lifetime value in localized tier-2 markets,1
+pk:1448,Global Hub Direct,Sargodha,PB,proptech,1/1/2022,140406,1,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1449,Global Book Hub,Islamabad,IS,edtech,1/1/2020,90019,2,acquired,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1450,Digital Deliver Technologies,Lahore,PB,agritech,1/1/2019,377947,3,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1451,Alpha Agro Logistics,Gujrat,PB,logistics,1/1/2020,950100,2,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1452,Global Store Systems,Islamabad,IS,enterprise,1/1/2022,66176,3,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,0
+pk:1453,Indus Agro Pay,Karachi,SD,agritech,1/1/2023,15458,3,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,1
+pk:1454,Ultra Book Platform,Multan,PB,fintech,1/1/2022,533179,3,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1455,Prime Health Labs,Multan,PB,logistics,1/1/2024,347418,2,acquired,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1456,Tech Flow Logistics,Karachi,SD,agritech,1/1/2020,20056,3,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1457,Chenab Wallet Exchange,Islamabad,IS,software,1/1/2022,53345,1,closed,0,Severe working capital crunch due to extended B2B receivable cycles,0
+pk:1458,Metro Health Labs,Hyderabad,SD,software,1/1/2022,195321,2,active,1,First-mover advantage in vertical digitization across secondary urban centers,0
+pk:1459,Chenab Logistics Platform,Hyderabad,SD,enterprise,1/1/2022,762504,3,active,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1460,Prime Cart Network,Faisalabad,PB,healthtech,1/1/2024,24363,3,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,1
+pk:1461,Digital Logistics Pay,Peshawar,IS,healthtech,1/1/2023,42453,1,closed,0,Severe working capital crunch due to extended B2B receivable cycles,0
+pk:1462,Global Pay Technologies,Peshawar,IS,proptech,1/1/2021,141639,3,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1463,Sindh Agro Cart,Sialkot,PB,software,1/1/2023,16748,1,active,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1464,Apex Edu Pay,Lahore,PB,agritech,1/1/2019,27921,2,acquired,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1465,Ultra Retail Exchange,Quetta,IS,software,1/1/2021,147538,2,active,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1466,Alpha Retail Exchange,Gujrat,PB,software,1/1/2021,89703,2,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1467,Pak Edu Labs,Sialkot,PB,enterprise,1/1/2023,123465,1,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1468,Ultra Cart Pay,Quetta,IS,ecommerce,1/1/2018,9417,1,closed,0,Customer acquisition cost exceeding lifetime value in localized tier-2 markets,1
+pk:1469,Ravi Pay Logistics,Sialkot,PB,edtech,1/1/2019,11212,3,closed,0,Inability to raise follow-on funding during macroeconomic venture slowdown,1
+pk:1470,Nexus Hub Logistics,Lahore,PB,ecommerce,1/1/2021,182739,2,active,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1471,Metro Chain Platform,Quetta,IS,food_delivery,1/1/2022,80538,2,acquired,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1472,Sindh Hub Exchange,Karachi,SD,edtech,1/1/2023,186894,2,acquired,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1473,Apex Cart Direct,Bahawalpur,PB,ecommerce,1/1/2023,185298,1,acquired,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1474,Ravi Network Systems,Peshawar,IS,edtech,1/1/2019,24419,1,closed,0,Severe working capital crunch due to extended B2B receivable cycles,1
+pk:1475,Smart Flow Exchange,Faisalabad,PB,ecommerce,1/1/2019,59505,3,acquired,1,Efficient unit economics focusing on regional merchant networks and low overhead,0
+pk:1476,Digital Deliver Group,Hyderabad,SD,proptech,1/1/2018,22286,1,closed,0,Customer acquisition cost exceeding lifetime value in localized tier-2 markets,1
+pk:1477,Punjab Health Technologies,Lahore,PB,enterprise,1/1/2022,11782,3,closed,0,Severe working capital crunch due to extended B2B receivable cycles,0
+pk:1478,Ravi Retail Platform,Lahore,PB,software,1/1/2019,236752,3,active,1,First-mover advantage in vertical digitization across secondary urban centers,0
+pk:1479,Chenab Wallet Solutions,Sialkot,PB,agritech,1/1/2020,140658,3,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,1
+pk:1480,Prime Retail Pay,Lahore,PB,food_delivery,1/1/2018,80992,3,acquired,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1481,Indus Book Platform,Hyderabad,SD,ecommerce,1/1/2022,177591,3,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1482,Ultra Health Hub,Sargodha,PB,logistics,1/1/2020,313548,3,active,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1483,Ravi Cart Technologies,Quetta,IS,logistics,1/1/2023,196908,2,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1484,Alpha Cart Systems,Faisalabad,PB,edtech,1/1/2022,81150,2,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1485,Prime Logistics Platform,Bahawalpur,PB,logistics,1/1/2021,98094,1,active,1,Secured strategic local angel backing and agile supply chain partnerships,0
+pk:1486,Cyber Deliver Solutions,Bahawalpur,PB,software,1/1/2020,15074,1,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,0
+pk:1487,Local Freight Group,Peshawar,IS,food_delivery,1/1/2018,5249,2,closed,0,Severe working capital crunch due to extended B2B receivable cycles,1
+pk:1488,Nexus Network Network,Islamabad,IS,software,1/1/2024,35372,3,closed,0,High Cash-on-Delivery return rates and courier cash-cycle delays,0
+pk:1489,Ravi Chain Labs,Karachi,SD,enterprise,1/1/2024,56479,3,closed,0,High currency depreciation spike increasing cloud server and software import burn rates,0
+pk:1490,Punjab Wallet Network,Gujrat,PB,healthtech,1/1/2023,370511,1,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1491,Beta Hub Labs,Gujrat,PB,agritech,1/1/2019,215063,1,acquired,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),0
+pk:1492,Global Retail Pay,Peshawar,IS,agritech,1/1/2023,37377,3,acquired,1,Secured strategic local angel backing and agile supply chain partnerships,1
+pk:1493,Nexus Pay Labs,Sialkot,PB,agritech,1/1/2022,365374,2,active,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1494,Alpha Deliver Direct,Sargodha,PB,edtech,1/1/2018,28920,3,active,1,Efficient unit economics focusing on regional merchant networks and low overhead,1
+pk:1495,Local Chain Platform,Gujrat,PB,travel,1/1/2023,179767,2,acquired,1,High customer retention through localized customer service and WhatsApp ordering workflows,1
+pk:1496,Swift Freight Labs,Rawalpindi,PB,software,1/1/2018,25332,1,active,1,First-mover advantage in vertical digitization across secondary urban centers,1
+pk:1497,Nexus Agro Solutions,Lahore,PB,food_delivery,1/1/2024,104010,1,acquired,1,High customer retention through localized customer service and WhatsApp ordering workflows,0
+pk:1498,Sindh Hub Group,Lahore,PB,ecommerce,1/1/2023,48929,1,acquired,1,Strong product-market fit with local digital wallet integration (Easypaisa/JazzCash),1
+pk:1499,Digital Wallet Group,Sargodha,PB,edtech,1/1/2020,38024,2,closed,0,Customer acquisition cost exceeding lifetime value in localized tier-2 markets,1
