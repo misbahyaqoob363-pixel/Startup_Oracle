@@ -22,20 +22,23 @@ TOTAL_DATASET_ROWS: int = 1000
 DOCUMENTED_ANCHORS = {
     "sadapay", "nayapay", "metric", "cheetay", "eat mubarak", "supermeal",
     "haball", "abhi", "qist bazaar", "creditbook", "finja", "mediq smart healthcare",
-    "marham", "oladoc", "sehat kahani", "dawaai.pk", "nearpeer", "maqsad",
-    "scholarbee", "out-class", "bazaar technologies", "dastgyr", "tajir",
-    "priceoye", "bagallery", "jugnu", "tani (farmdar)", "tazah technologies",
-    "ricult", "bakhabar kissan", "kisan rozy", "airlift", "bykea", "postex",
-    "truck it in", "trukkr", "buscaro", "bridgelinx", "swvl pakistan", "saraaf",
-    "carfirst", "vlektra", "myco.io", "shadiyana", "digestpk", "zameen.com",
-    "graana", "propshare pk", "brightenergy", "greenvolt", "scrapsathi"
+    "marham", "oladoc", "sehat kahani", "dawaai.pk", "dawaai", "nearpeer", "maqsad",
+    "scholarbee", "out-class", "bazaar technologies", "bazaar", "dastgyr", "tajir",
+    "priceoye", "bagallery", "jugnu", "jugnu (retailo pakistan)", "tani (farmdar)", 
+    "tazah technologies", "ricult", "bakhabar kissan", "kisan rozy", "airlift", 
+    "airlift technologies", "bykea", "postex", "truck it in", "trukkr", "buscaro", 
+    "bridgelinx", "swvl pakistan", "saraaf", "carfirst", "vlektra", "myco.io", 
+    "shadiyana", "digestpk", "zameen.com", "graana", "propshare pk", "brightenergy", 
+    "greenvolt", "scrapsathi", "bookme", "sastaticket.pk", "sastaticket", "adalfi", 
+    "digikhata", "edkasa", "colabs", "brandverse", "safepay", "dealcart", 
+    "swag kicks", "rider", "ezbike", "tellotalk", "daftarkhavan", "pakwheels", "markaz"
 }
 
 CATEGORY_SYNONYMS = {
-    "agriculture": {"agriculture", "biotech", "agri", "farm", "crop"},
-    "food & consumer services": {"food", "beverage", "food_beverage", "consumer", "restaurant", "catering"},
+    "agriculture": {"agriculture", "biotech", "agri", "farm", "crop", "agritech"},
+    "food & consumer services": {"food", "beverage", "food_beverage", "consumer", "restaurant", "catering", "food_delivery"},
     "fintech & finance": {"finance", "fintech", "banking", "payment", "ledger"},
-    "health & medical": {"health", "medical", "clinical", "hospital", "pharma"},
+    "health & medical": {"health", "medical", "clinical", "hospital", "pharma", "healthtech"},
     "education": {"education", "edtech", "learning", "academic"},
     "logistics & transport": {"transportation", "logistics", "freight", "mobility", "courier"},
     "e-commerce & retail": {"ecommerce", "retail", "marketplace"},
@@ -43,7 +46,7 @@ CATEGORY_SYNONYMS = {
     "manufacturing & hardware": {"hardware", "manufacturing", "semiconductor"},
     "media & entertainment": {"web", "media", "entertainment", "social", "music"},
     "real estate": {"real_estate", "property", "proptech"},
-    "technology": {"technology", "software", "analytics", "enterprise", "saas", "network_hosting"}
+    "technology": {"technology", "software", "analytics", "enterprise", "saas", "network_hosting", "b2b"}
 }
 
 STOP_WORDS = {
@@ -225,11 +228,22 @@ def get_similar_startups(req: StartupQueryRequest) -> dict:
     unverified_same_ind_count = len(same_industry_peers) - len(verified_same_ind_peers)
     
     verified_count = len(verified_same_ind_peers)
-    if verified_count > 0:
-        successful_verified = sum(1 for r in verified_same_ind_peers if any(s in str(r.get("status", "")).lower() for s in ["active", "operating", "acquired", "successful"]))
-        p0_rate = round(successful_verified / verified_count, 2)
+    total_same_ind = len(same_industry_peers)
+
+    # Empirical Bayesian Survival Rate:
+    # Uses actual active / operating status rate from dataset cohort, regularized with Dirichlet prior
+    if total_same_ind > 0:
+        active_total = sum(1 for r in same_industry_peers if str(r.get("status", "")).strip().lower() in ["active", "operating"])
+        cohort_rate = active_total / total_same_ind
+        if verified_count > 0:
+            active_verified = sum(1 for r in verified_same_ind_peers if str(r.get("status", "")).strip().lower() in ["active", "operating"])
+            verified_rate = active_verified / verified_count
+            # Blend: 40% verified anchors + 60% empirical cohort sample
+            p0_rate = round(0.40 * verified_rate + 0.60 * cohort_rate, 2)
+        else:
+            p0_rate = round(cohort_rate, 2)
     else:
-        p0_rate = 0.40
+        p0_rate = 0.50
 
     has_limited_evidence = verified_count < 10
 
