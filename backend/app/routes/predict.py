@@ -24,6 +24,13 @@ router = APIRouter(prefix="/predict", tags=["Prediction & Synthesis"])
 # In-memory store for shared public reports (indexed by report ID)
 SHARED_PUBLIC_REPORTS: Dict[str, Dict[str, Any]] = {}
 
+# In-memory store for saved user reports (fallback if Supabase is offline): user_email -> list of reports
+SAVED_REPORTS_STORE: Dict[str, List[Dict[str, Any]]] = {}
+
+class SaveReportRequest(BaseModel):
+    email: str
+    report: Dict[str, Any]
+
 class ShareToggleRequest(BaseModel):
     is_public: bool
     report_data: Optional[Dict[str, Any]] = None
@@ -109,11 +116,6 @@ class SourceItemModel(BaseModel):
     title: str
     url: str
 
-class NameSuggestionItem(BaseModel):
-    name: str
-    rationale: str
-    tagline: str
-
 class IdeaAnalysisResponse(BaseModel):
     name: str
     tagline: str
@@ -122,7 +124,6 @@ class IdeaAnalysisResponse(BaseModel):
     target_location: str
     feasibility_score: float
     plain_english_summary: str
-    name_suggestions: List[NameSuggestionItem] = Field(default_factory=list)
     usp: USPModel
     outline: OutlineModel
     competitors: List[CompetitorItem]
@@ -136,14 +137,55 @@ class IdeaAnalysisResponse(BaseModel):
     dataset_grounding_summary: Dict[str, Any]
     consistency_passed: bool
 
-def build_vector_logo(name: str, brand_color: str = "#10b981") -> str:
+def build_vector_logo(name: str, industry: str = "Technology", brand_color: str = "#10b981") -> str:
     words = name.strip().split()
     initials = "".join([w[0] for w in words[:2]]).upper() if words else "SO"
+    ind_lower = industry.lower()
+    
+    # Industry-specific accent colors and icon emblems
+    if any(k in ind_lower for k in ["fintech", "finance", "banking"]):
+        bg_stop = "#064e3b"
+        icon_path = '<path d="M60 38v44M48 48c0-5 5-9 12-9s12 4 12 9-5 8-12 9-12 4-12 9 5 9 12 9 12-4 12-9" stroke="#34d399" stroke-width="4" stroke-linecap="round" fill="none"/>'
+        accent_hex = "#10b981"
+    elif any(k in ind_lower for k in ["logistics", "transport", "delivery", "fleet", "supply"]):
+        bg_stop = "#1e3a8a"
+        icon_path = '<path d="M38 72h44M42 56h36l8 12v12H34V56l8-8h24" stroke="#60a5fa" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="48" cy="80" r="4" fill="#60a5fa"/><circle cx="72" cy="80" r="4" fill="#60a5fa"/>'
+        accent_hex = "#3b82f6"
+    elif any(k in ind_lower for k in ["agri", "farm", "crop", "grain"]):
+        bg_stop = "#14532d"
+        icon_path = '<path d="M60 82V50M60 50c0-14 14-20 22-20 0 16-8 28-22 20zM60 62c0-10-10-15-16-15 0 12 6 21 16 15z" stroke="#4ade80" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
+        accent_hex = "#22c55e"
+    elif any(k in ind_lower for k in ["food", "beverage", "restaurant", "cafe", "meal"]):
+        bg_stop = "#7c2d12"
+        icon_path = '<path d="M48 42v36M72 42v36M40 42c0 14 12 20 20 20s20-6 20-20" stroke="#fb923c" stroke-width="4" stroke-linecap="round" fill="none"/>'
+        accent_hex = "#f97316"
+    elif any(k in ind_lower for k in ["health", "medical", "clinic"]):
+        bg_stop = "#881337"
+        icon_path = '<path d="M60 42v36M42 60h36" stroke="#fb7185" stroke-width="5" stroke-linecap="round"/>'
+        accent_hex = "#f43f5e"
+    else:
+        bg_stop = "#312e81"
+        icon_path = '<path d="M46 50l-12 10 12 10M74 50l12 10-12 10M64 42l-8 36" stroke="#818cf8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
+        accent_hex = brand_color or "#6366f1"
+
     svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="100%" height="100%">
-  <defs><linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#0b1120"/><stop offset="100%" stop-color="#020617"/></linearGradient></defs>
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="{bg_stop}"/>
+      <stop offset="100%" stop-color="#020617"/>
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="3" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+  </defs>
   <rect width="120" height="120" rx="28" fill="url(#bg)"/>
-  <rect x="2" y="2" width="116" height="116" rx="26" fill="none" stroke="{brand_color}" stroke-opacity="0.4" stroke-width="2"/>
-  <text x="60" y="69" font-family="-apple-system, sans-serif" font-size="36" font-weight="900" fill="#ffffff" text-anchor="middle">{initials}</text>
+  <rect x="2" y="2" width="116" height="116" rx="26" fill="none" stroke="{accent_hex}" stroke-opacity="0.35" stroke-width="2"/>
+  <g transform="translate(0, -6)" filter="url(#glow)">
+    {icon_path}
+  </g>
+  <rect x="28" y="76" width="64" height="26" rx="8" fill="#020617" fill-opacity="0.7" stroke="{accent_hex}" stroke-width="1"/>
+  <text x="60" y="94" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="900" fill="#ffffff" text-anchor="middle" letter-spacing="1.5">{initials}</text>
 </svg>"""
     return f"data:image/svg+xml;utf8,{urllib.parse.quote(svg)}"
 
@@ -260,7 +302,7 @@ async def call_llm_gateway(prompt: str) -> Optional[dict]:
                 continue
 
     if settings.GEMINI_API_KEY:
-        for m in ["gemini-3.8-flash", "gemini-flash-latest"]:
+        for m in ["gemini-3.5-flash-lite", "gemini-flash-latest"]:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={settings.GEMINI_API_KEY.strip()}"
             payload = {
                 "contents": [{"parts": [{"text": prompt}]}],
@@ -277,68 +319,68 @@ async def call_llm_gateway(prompt: str) -> Optional[dict]:
     return None
 
 def build_universal_prompt(req: IdeaAnalysisRequest, fail_themes: List[str]) -> str:
-    return f"""You are a friendly, realistic startup advisor helping a founder prepare a presentation for anyone (including non-technical people and everyday investors).
-Explain everything in simple, everyday conversational English that anyone can understand immediately without needing a business or technical degree. Avoid complex jargon.
+    loc_str = req.location or "Pakistan"
+    budget_str = req.budget_range or "Bootstrapped / Lean"
+    customer_str = req.target_market or f"Local customers in {loc_str}"
+    
+    return f"""You are a seasoned, pragmatic Pakistani startup mentor and veteran operator who talks to local founders in clear, relatable, everyday business terms.
+STRICT LANGUAGE REQUIREMENT:
+- Absolutely FORBID generic Silicon Valley buzzwords or abstract acronyms (NEVER write generic phrases like "High CAC risk", "Synergistic monetization", "TAM saturation", or "Pivoting value chain").
+- Translate all risks and feedback into plain, realistic business warnings that an everyday Pakistani trader, merchant, or bootstrap founder can immediately grasp and act upon.
+- Anchor all feedback strictly to this founder's exact idea ("{req.idea}"), their exact budget ("{budget_str}"), and their target city/region ("{loc_str}").
 
-FOUNDER INPUTS:
+FOUNDER SUBMISSION DETAILS:
 - Pitch: "{req.idea}"
-- Target Location: "{req.location or 'Pakistan'}"
-- Target Customers: "{req.target_market or 'Local buyers'}"
-- Budget: "{req.budget_range or 'Bootstrapped'}"
+- Target City / Location: "{loc_str}"
+- Target Customers: "{customer_str}"
+- Initial Capital / Budget: "{budget_str}"
 
-REAL PEER CHALLENGES OBSERVED IN THIS SECTOR:
-{', '.join(fail_themes) if fail_themes else 'Running out of initial cash, finding enough repeat customers, and keeping delivery or ingredient costs under control'}
+REAL OBSERVED MARKET CHALLENGES FROM LOCAL PEERS:
+{', '.join(fail_themes) if fail_themes else 'Running out of operational cash due to late payments, rising dollar/fuel costs, and courier COD cash delivery lags'}
 
 RULES:
-1. Suggest ONE primary attractive, memorable business name.
-2. Provide a list of 3 to 5 creative, brandable, culturally resonant startup name suggestions ("name_suggestions") tailored specifically to the user's idea, sector, and target Pakistani city. Each suggestion should include "name", "rationale", and "tagline".
-3. Provide a simple 1-sentence tagline for the primary name.
-4. Write a 2-to-3 sentence "plain_english_summary" that tells the founder plainly: Is this a good idea? What makes it attractive? And what is the biggest trap to avoid?
-5. Propose 3 real competitors or everyday alternatives (e.g., local home cooks, office canteens, dhabas).
-6. Outline 3 real risks explained in plain everyday English with practical tips to avoid them.
+1. Suggest ONE distinct, commercially viable, and culturally resonant startup brand name (e.g., modern blends like "SahulatPay", "KissanCold", "DukaanSync", "KarobarFlow", "PakAgro", "PakFleet").
+   - NEVER copy, mirror, or echo the user's raw pitch text or generic descriptive category as the company name.
+   - For example: if the pitch is "B2B cold storage for mangoes", DO NOT name it "B2B Cold Storage". Name it "AamSafe" or "KisaanChill".
+2. Provide a crisp 1-sentence tagline describing what the business actually delivers in clear terms.
+3. Write a 2-to-3 sentence "plain_english_summary":
+   - Explicitly cite the specific nouns and physical operations of the concept ("{req.idea[:80]}...").
+   - Assess 2026 market timing: whether Pakistani macroeconomic conditions (such as FBR digital tax mandates, Raast digital checkout, or commercial fuel/currency inflation) favor or threaten this launch.
+   - Explain what specific danger will drain their {budget_str} budget the fastest.
+4. Outline 3 realistic operational risks in plain everyday language:
+   - For software/tech: Highlight foreign dollar costs (cloud servers/API bills) versus PKR earnings.
+   - For retail/e-commerce/logistics: Highlight Cash-on-Delivery (COD) courier payment delays and customer returns.
+   - For physical/asset-heavy ventures: Highlight equipment maintenance, fleet fuel, and warehouse overhead.
+   - For B2B: Highlight 60-90 day invoice collection lags from corporate clients.
+   - Provide low-cost, grassroots mitigations that work in Pakistan (e.g. advance deposits, WhatsApp confirmations, local hosting).
+5. Outline the Business Model Canvas (problem, solution, target market, revenue model, key activities) grounded in everyday Pakistani operations.
+6. Propose 3 concrete next steps ("suggestions") that MUST extract specific physical nouns from "{req.idea}" (e.g., cold storage contracts, textile vendor WhatsApp pilots, fleet mechanic rates) with local PKR cost estimates (e.g. PKR 5,000 - 15,000). Never return generic "run online ads" or "make a landing page" unless the idea is strictly a digital web tool.
 
 Return valid JSON adhering strictly to this format:
 {{
   "name": "Catchy Business Name",
   "tagline": "A clear, compelling one-line pitch",
-  "name_suggestions": [
-    {{
-      "name": "PakFlow Logistics",
-      "rationale": "Resonates with local supply chain roots in Lahore and conveys frictionless transport.",
-      "tagline": "Moving Pakistan Forward"
-    }},
-    {{
-      "name": "Ravi Freight",
-      "rationale": "Evokes local geography and trusted regional industrial hauling.",
-      "tagline": "Reliable Freight on Every Corridor"
-    }},
-    {{
-      "name": "Buraq Delivery",
-      "rationale": "Cultural resonance indicating speed and agility in urban deliveries.",
-      "tagline": "Swift Logistics for Modern Retail"
-    }}
-  ],
   "brand_color": "#10b981",
   "detected_sector": "Sector",
-  "plain_english_summary": "In simple terms: this idea solves a genuine everyday problem, but success depends on keeping customer acquisition costs low.",
+  "plain_english_summary": "In simple terms: this idea solves a genuine everyday problem in {loc_str}, but success depends on managing local customer acquisition costs within your {budget_str} budget.",
   "usp": {{
-    "statement": "Simple explanation of what makes this different",
-    "tags": ["Tag1", "Tag2"]
+    "statement": "Simple explanation of what makes this different from existing choices",
+    "tags": ["Direct Value", "Customer Trust"]
   }},
   "outline": {{
-    "problem": "Simple explanation of the problem",
-    "solution": "Simple explanation of the solution",
-    "target_market": "Who will buy this",
-    "revenue_model": "How it makes money",
+    "problem": "Clear everyday problem experienced by people in {loc_str}",
+    "solution": "Practical, direct solution provided by this startup",
+    "target_market": "{customer_str}",
+    "revenue_model": "Exactly how cash comes in (e.g. upfront advance, monthly fee, per-order commission)",
     "key_activities": ["Key task 1", "Key task 2"]
   }},
   "competitors": [
     {{
-      "name": "Competitor or Habit Name",
+      "name": "Local Competitor or Everyday Habit",
       "description": "Short explanation in plain words",
       "strengths": ["Clear strength"],
       "weaknesses": ["Clear weakness"],
-      "source_url": "https://example.com or null"
+      "source_url": null
     }}
   ],
   "assumptions": {{
@@ -355,10 +397,19 @@ Return valid JSON adhering strictly to this format:
   }},
   "risks": [
     {{
-      "title": "Clear Risk Name",
+      "title": "Clear Risk Name in Everyday English",
       "severity": "Medium",
-      "mitigation": "Common sense practical step to prevent this",
+      "mitigation": "Low-cost practical step tailored to local Pakistani realities",
       "risk_origin": "Business Model Vulnerability"
+    }}
+  ],
+  "suggestions": [
+    {{
+      "title": "Specific Practical Action",
+      "description": "Action step grounded in the specific operations of this idea",
+      "estimated_cost": "PKR 5,000 - 15,000",
+      "timeline": "3 to 5 Days",
+      "priority": "P1"
     }}
   ]
 }}"""
@@ -412,45 +463,79 @@ async def analyze_startup_idea(req: IdeaAnalysisRequest):
 
     budget_usd = parse_user_budget_usd(req.budget_range or "", target_loc)
     # Hard rule: Financial metrics and survival rates strictly come from dataset + formulas, never web results
-    metrics = run_deterministic_financial_engine(assumptions, budget_usd, evidence, is_pk)
+    metrics = run_deterministic_financial_engine(
+        assumptions, 
+        budget_usd, 
+        evidence, 
+        is_pk, 
+        idea=user_pitch, 
+        industry=target_industry_name
+    )
 
-    # Step 4: Competitor Verification & Assembly
-    raw_competitors = parsed.get("competitors", [])
-    if not isinstance(raw_competitors, list):
-        raw_competitors = []
-
-    # Merge competitors found by research agent
-    for rc in research_result.competitors:
-        raw_competitors.append({
-            "name": rc.name,
-            "description": rc.what_they_do,
-            "source_url": rc.evidence_url or rc.url,
-            "strengths": ["Verified market player in target region"],
-            "weaknesses": ["Incumbent operational overhead"]
-        })
-
+    # Step 4: Competitor Retrieval & Verification strictly from Dataset Precedents
     verified_competitors: List[CompetitorItem] = []
     seen_comp_names: Set[str] = set()
 
-    for raw_c in raw_competitors:
-        c_name = str(raw_c.get("name", "")).strip().lower()
-        if not c_name or c_name in seen_comp_names:
+    # Prioritize matched verified precedents retrieved from 500-row dataset / Supabase
+    for p in rag_data.get("matches", []):
+        p_name = html.unescape(str(p.get("name", "")).strip())
+        if not p_name or p_name.lower() in seen_comp_names:
             continue
-        checked_comp = await verify_competitor_entity(raw_c, target_loc, verified_web_urls=verified_web_urls)
-        if checked_comp:
-            seen_comp_names.add(c_name)
-            verified_competitors.append(checked_comp)
-        if len(verified_competitors) >= 4:
+        p_status = p.get("status") or "Active"
+        p_city = p.get("city") or target_loc
+        p_category = p.get("category") or target_industry_name
+        p_reason = p.get("reason") or f"Operating peer in {p_category} ({p_city})."
+        
+        seen_comp_names.add(p_name.lower())
+        verified_competitors.append(CompetitorItem(
+            name=p_name,
+            description=f"{p_reason} (Operating in {p_city}).",
+            strengths=[f"Established presence in {p_category}", f"Active regional foothold in {p_city}"],
+            weaknesses=["Incumbent operational overhead", "Subject to market working capital cycles"],
+            verification_status=p_status,
+            source_tag="Verified Dataset Precedent",
+            source_url="internal://dataset/startup_knowledge_base",
+            dataset_match=True
+        ))
+        if len(verified_competitors) >= 3:
             break
 
-    # Always ensure a "do nothing / manual alternative" card is present
-    has_do_nothing = any(c.verification_status == "Do-Nothing Habit" for c in verified_competitors)
-    if not has_do_nothing:
+    # If dataset retrieved fewer than 3, inspect parsed competitors and verified research results
+    if len(verified_competitors) < 3:
+        raw_competitors = parsed.get("competitors", [])
+        if not isinstance(raw_competitors, list):
+            raw_competitors = []
+
+        for rc in research_result.competitors:
+            raw_competitors.append({
+                "name": rc.name,
+                "description": rc.what_they_do,
+                "source_url": rc.evidence_url or rc.url,
+                "strengths": ["Verified market player in target region"],
+                "weaknesses": ["Incumbent operational overhead"]
+            })
+
+        for raw_c in raw_competitors:
+            c_name = str(raw_c.get("name", "")).strip().lower()
+            if not c_name or c_name in seen_comp_names:
+                continue
+            # Exclude informal placeholders or do-nothing habits
+            if any(w in c_name for w in ["manual", "paper", "informal", "unbranded", "dhaba", "pen", "notebook", "do nothing", "whatsapp", "habit"]):
+                continue
+            checked_comp = await verify_competitor_entity(raw_c, target_loc, verified_web_urls=verified_web_urls)
+            if checked_comp and checked_comp.verification_status != "Do-Nothing Habit":
+                seen_comp_names.add(c_name)
+                verified_competitors.append(checked_comp)
+            if len(verified_competitors) >= 3:
+                break
+
+    # Ensure at least one behavioral "Do-Nothing Habit" alternative is represented
+    if not any(c.verification_status == "Do-Nothing Habit" for c in verified_competitors):
         verified_competitors.append(CompetitorItem(
-            name="Manual Habit / Do Nothing",
-            description="Informal alternative: People relying on traditional spreadsheets, pen-and-paper notes, or unstructured messaging.",
-            strengths=["Zero software adoption barrier", "Zero friction habitual comfort"],
-            weaknesses=["Prone to errors and data loss", "Cannot scale with business growth"],
+            name="Manual / WhatsApp & Paper Workflow",
+            description="Informal alternative: People relying on manual records, phone calls, or WhatsApp messages instead of a dedicated platform.",
+            strengths=["Zero software adoption barrier", "Habitual familiarity"],
+            weaknesses=["Prone to errors and tracking gaps", "Cannot scale operations reliably"],
             verification_status="Do-Nothing Habit",
             source_tag="Behavioral Grounding",
             source_url=None,
@@ -488,20 +573,42 @@ async def analyze_startup_idea(req: IdeaAnalysisRequest):
         if len(parsed_risks) >= 4:
             break
 
-    # Step 6: Suggestions (May include market trends)
-    raw_actions = calculate_top_sensitive_assumptions(assumptions, budget_usd)
+    # Step 6: Suggestions (Idea-Specific Next Steps & Market Trends)
     suggestions: List[SuggestionItem] = []
-    for act in raw_actions:
-        if isinstance(act, dict):
-            suggestions.append(SuggestionItem(
-                title=html.unescape(str(act.get("title", "Assumption"))),
-                description=html.unescape(str(act.get("description", "Test this assumption."))),
-                estimated_cost=html.unescape(str(act.get("estimated_cost", "$50"))),
-                timeline=html.unescape(str(act.get("timeline", "3 Days"))),
-                priority=html.unescape(str(act.get("priority", "P1"))),
-                source_url=None,
-                retrieval_date=None
-            ))
+    
+    # Priority 1: Use specific concrete actions generated by LLM if available
+    llm_suggestions = parsed.get("suggestions", [])
+    if isinstance(llm_suggestions, list):
+        for s in llm_suggestions:
+            if isinstance(s, dict) and s.get("title"):
+                suggestions.append(SuggestionItem(
+                    title=html.unescape(str(s.get("title", "Execution Step"))),
+                    description=html.unescape(str(s.get("description", "Execute operational step."))),
+                    estimated_cost=html.unescape(str(s.get("estimated_cost", "PKR 5,000 - 15,000"))),
+                    timeline=html.unescape(str(s.get("timeline", "3 to 5 Days"))),
+                    priority=html.unescape(str(s.get("priority", "P1"))),
+                    source_url=None,
+                    retrieval_date=None
+                ))
+            if len(suggestions) >= 3:
+                break
+
+    # Priority 2: Fallback to sensitive assumptions if LLM didn't return suggestions
+    if len(suggestions) < 3:
+        raw_actions = calculate_top_sensitive_assumptions(assumptions, budget_usd)
+        for act in raw_actions:
+            if isinstance(act, dict):
+                suggestions.append(SuggestionItem(
+                    title=html.unescape(str(act.get("title", "Assumption"))),
+                    description=html.unescape(str(act.get("description", "Test this assumption."))),
+                    estimated_cost=html.unescape(str(act.get("estimated_cost", "$50"))),
+                    timeline=html.unescape(str(act.get("timeline", "3 Days"))),
+                    priority=html.unescape(str(act.get("priority", "P1"))),
+                    source_url=None,
+                    retrieval_date=None
+                ))
+            if len(suggestions) >= 3:
+                break
 
     # Add trend insights as suggestion actions
     for mt in research_result.market_trends:
@@ -518,7 +625,32 @@ async def analyze_startup_idea(req: IdeaAnalysisRequest):
             break
 
     brand_name = html.unescape(str(parsed.get("name", "Venture Concept")).strip())
+    # Guard against LLM echoing user pitch as brand name
+    if len(brand_name) > 35 or brand_name.lower() in user_pitch.lower() and len(brand_name.split()) > 4:
+        clean_words = [w for w in re.sub(r'[^a-zA-Z0-9\s]', '', brand_name).split() if len(w) > 2]
+        if clean_words:
+            brand_name = f"{clean_words[0].capitalize()}{clean_words[1].capitalize() if len(clean_words) > 1 else 'Flow'}"
+        else:
+            brand_name = "SahulatTech"
+
     brand_color = str(parsed.get("brand_color", "#10b981")).strip()
+
+    # Step 6.5: Publish High-Potential Ideas (≥75% Feasibility/Success) to Investor Syndicate Alert Feed
+    if metrics.get("feasibility_score", 0) >= 0.75:
+        try:
+            from app.routes.portal import register_published_startup
+            register_published_startup(
+                name=brand_name,
+                score=metrics["feasibility_score"],
+                city=target_loc,
+                industry=target_industry_name,
+                budget=req.budget_range or "Bootstrapped",
+                founder="Analysed Founder",
+                summary=html.unescape(str(parsed.get("plain_english_summary", "")))[:140]
+            )
+        except Exception as pe:
+            # Non-blocking registration
+            pass
 
     usp_data = parsed.get("usp", {}) if isinstance(parsed.get("usp"), dict) else {}
     outline_data = parsed.get("outline", {}) if isinstance(parsed.get("outline"), dict) else {}
@@ -550,48 +682,14 @@ async def analyze_startup_idea(req: IdeaAnalysisRequest):
         for s in research_result.sources
     ]
 
-    # Parse dynamic name suggestions from LLM or fallback algorithm
-    raw_name_suggs = parsed.get("name_suggestions", [])
-    name_suggestions_list: List[NameSuggestionItem] = []
-    if isinstance(raw_name_suggs, list):
-        for ns in raw_name_suggs:
-            if isinstance(ns, dict) and ns.get("name"):
-                name_suggestions_list.append(NameSuggestionItem(
-                    name=html.unescape(str(ns.get("name"))),
-                    rationale=html.unescape(str(ns.get("rationale", "Culturally resonant local brand concept."))),
-                    tagline=html.unescape(str(ns.get("tagline", "Empowering local commerce.")))
-                ))
-
-    # Fallback name suggestions if LLM returned none
-    if not name_suggestions_list:
-        city_prefix = target_loc.split(",")[0].strip()
-        name_suggestions_list = [
-            NameSuggestionItem(
-                name=f"Pak{target_industry_name.split()[0]}",
-                rationale=f"Direct national brand identity targeting Pakistan's expanding {target_industry_name} market.",
-                tagline=f"Empowering {target_loc} with Next-Gen Solutions"
-            ),
-            NameSuggestionItem(
-                name=f"{city_prefix} Swift",
-                rationale=f"Localized city-first branding building immediate geographic trust with {city_prefix} customers.",
-                tagline="Fast, Reliable, and Built for You"
-            ),
-            NameSuggestionItem(
-                name=f"Indus {brand_name.split()[0]}",
-                rationale="Heritage-inspired name conveying regional endurance and scalable operations.",
-                tagline="Bridging Quality and Everyday Convenience"
-            )
-        ]
-
     return IdeaAnalysisResponse(
         name=brand_name,
         tagline=html.unescape(str(parsed.get("tagline", "Venture concept evaluation."))),
-        logo_url=build_vector_logo(brand_name, brand_color),
+        logo_url=build_vector_logo(brand_name, target_industry_name, brand_color),
         detected_sector=html.unescape(str(parsed.get("detected_sector", target_industry_name))),
         target_location=target_loc,
         feasibility_score=metrics["feasibility_score"],
         plain_english_summary=plain_summary,
-        name_suggestions=name_suggestions_list,
         usp=USPModel(
             statement=html.unescape(str(usp_data.get("statement", "Unique offering delivering clear value."))),
             tags=[html.unescape(str(t)) for t in usp_data.get("tags", ["Direct Value", "Customer Fit"])] if isinstance(usp_data.get("tags"), list) else ["Direct Value"]
@@ -624,8 +722,112 @@ async def analyze_startup_idea(req: IdeaAnalysisRequest):
         consistency_passed=True
     )
 
+def _email_to_user_uuid(email_clean: str) -> str:
+    return str(uuid.uuid5(uuid.NAMESPACE_DNS, email_clean))
+
+@router.post("/save-report")
+def save_user_report(req: SaveReportRequest):
+    """Saves generated analysis into Supabase ideas_and_reports table with in-memory persistence."""
+    email_clean = req.email.strip().lower()
+    report_dict = req.report
+    
+    # Store in memory store
+    if email_clean not in SAVED_REPORTS_STORE:
+        SAVED_REPORTS_STORE[email_clean] = []
+    
+    # Prepend or update by name
+    existing_idx = next((i for i, r in enumerate(SAVED_REPORTS_STORE[email_clean]) if r.get("name") == report_dict.get("name")), None)
+    if existing_idx is not None:
+        SAVED_REPORTS_STORE[email_clean][existing_idx] = report_dict
+    else:
+        SAVED_REPORTS_STORE[email_clean].insert(0, report_dict)
+        
+    # Persist to Supabase ideas_and_reports matching setup_6_tables.sql columns
+    try:
+        from app.config import supabase
+        if supabase:
+            metrics = report_dict.get("metrics") or {}
+            be_raw = str(metrics.get("breakeven_months", "12")).split()[0]
+            be_int = int(be_raw) if be_raw.isdigit() else 12
+            sales_raw = str(metrics.get("revenue_12m_p50", "1000000"))
+            sales_digits = re.sub(r"[^\d.]", "", sales_raw)
+            sales_num = float(sales_digits) if sales_digits else 1000000.0
+            brand_name = report_dict.get("name", "Venture")
+            outline = report_dict.get("outline") or {}
+            report_row = {
+                "id": str(uuid.uuid4()),
+                "user_id": _email_to_user_uuid(email_clean),
+                "brand_name": brand_name,
+                "raw_pitch": outline.get("problem") or report_dict.get("plain_english_summary") or brand_name,
+                "target_city": report_dict.get("target_location", "Pakistan"),
+                "industry": report_dict.get("detected_sector", "Technology"),
+                "target_customer": email_clean,
+                "budget_range": str(metrics.get("budget_range", "Bootstrapped")),
+                "feasibility_score": round(float(report_dict.get("feasibility_score", 0.5)), 2),
+                "breakeven_months": be_int,
+                "expected_year1_sales_pkr": sales_num,
+                "plain_english_summary": report_dict.get("plain_english_summary", ""),
+                "tagline": report_dict.get("tagline", ""),
+                "usp": report_dict.get("usp", {}),
+                "outline": outline,
+                "competitors": report_dict.get("competitors", []),
+                "risks": report_dict.get("risks", []),
+                "suggestions": report_dict.get("suggestions", []),
+                "is_public": False
+            }
+            supabase.table("ideas_and_reports").insert(report_row).execute()
+    except Exception as e:
+        print(f"Note saving report to Supabase: {e}")
+
+    return {"success": True, "message": "Report saved successfully"}
+
+@router.get("/user-reports")
+def get_user_saved_reports(email: str):
+    """Retrieves all analyzed reports saved for the user."""
+    email_clean = email.strip().lower()
+    reports = list(SAVED_REPORTS_STORE.get(email_clean, []))
+    
+    # Query Supabase ideas_and_reports
+    try:
+        from app.config import supabase
+        if supabase:
+            user_uid = _email_to_user_uuid(email_clean)
+            res = supabase.table("ideas_and_reports").select("*").eq("user_id", user_uid).order("created_at", desc=True).execute()
+            if res.data:
+                seen_names = set(r.get("name") for r in reports if r.get("name"))
+                for dr in res.data:
+                    brand_name = dr.get("brand_name")
+                    sector = dr.get("industry", "Technology")
+                    if brand_name and brand_name not in seen_names:
+                        seen_names.add(brand_name)
+                        reports.append({
+                            "name": brand_name,
+                            "tagline": dr.get("tagline", ""),
+                            "logo_url": build_vector_logo(brand_name, sector),
+                            "detected_sector": sector,
+                            "target_location": dr.get("target_city", "Pakistan"),
+                            "feasibility_score": float(dr.get("feasibility_score", 0.5)),
+                            "plain_english_summary": dr.get("plain_english_summary", ""),
+                            "usp": dr.get("usp") or {"statement": "", "tags": []},
+                            "outline": dr.get("outline") or {},
+                            "competitors": dr.get("competitors") or [],
+                            "metrics": {
+                                "feasibility_score": float(dr.get("feasibility_score", 0.5)),
+                                "breakeven_months": f"{dr.get('breakeven_months', 12)} months",
+                            },
+                            "suggestions": dr.get("suggestions") or [],
+                            "risks": dr.get("risks") or [],
+                            "retrieved_precedents": [],
+                            "dataset_grounding_summary": {},
+                            "consistency_passed": True
+                        })
+    except Exception:
+        pass
+        
+    return {"success": True, "reports": reports}
+
 @router.post("/share")
-def set_public_share(req: ShareToggleRequest):
+def toggle_report_share(req: ShareToggleRequest):
     """Sets a report to public or private and returns the shareable ID."""
     if not req.is_public:
         return {"is_public": False, "share_id": None, "message": "Report set to private"}
@@ -640,7 +842,7 @@ def set_public_share(req: ShareToggleRequest):
         "share_id": share_id,
         "is_public": True,
         "report": report_dict,
-        "created_at": str(asyncio.get_event_loop().time())
+        "created_at": str(uuid.uuid4())
     }
     return {
         "is_public": True,

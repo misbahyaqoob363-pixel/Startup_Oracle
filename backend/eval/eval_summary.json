@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "eval_timestamp": "2026-10-26 12:08:32 UTC",
+    "eval_timestamp": "2026-10-27 07:18:11 UTC",
     "dataset_rows_total": 922,
     "dataset_hash": "2cbead15cda6c807",
     "train_rows": 645,
@@ -148,5 +148,5 @@
     "unsupported_statements_policy": "Strict removal and explicit 'Unverified' tag enforcement",
     "target_met": true
   },
-  "elapsed_seconds": 0.06
+  "elapsed_seconds": 0.12
 }

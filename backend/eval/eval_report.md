@@ -1,6 +1,6 @@
 # Startup Oracle: Comprehensive Accuracy Evaluation Report (v5)
 
-- **Timestamp**: `2026-10-26 12:08:32 UTC`
+- **Timestamp**: `2026-10-27 07:18:11 UTC`
 - **Dataset SHA256**: `2cbead15cda6c807` (922 deduplicated records)
 - **Splits**: Train=645 | Val=137 | Held-out Test=140
 - **Test Positivity**: 64.3%

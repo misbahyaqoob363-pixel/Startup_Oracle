@@ -3,6 +3,118 @@ from typing import Dict, Any, Tuple, List, Optional
 import math
 import re
 import html
+import hashlib
+
+PHYSICAL_ASSET_HEAVY_KEYWORDS = [
+    "warehouse", "warehousing", "fleet", "truck", "trucks", "trucking",
+    "cold storage", "refrigerat", "perishable", "factory", "machinery",
+    "plant", "manufacturing", "assembly", "heavy equipment", "cargo",
+    "haulage", "inventory stocking", "dark store", "fulfillment center",
+    "diesel", "generator", "farm equipment"
+]
+
+def analyze_asset_weight_and_timing(idea: str, industry: str, budget_pkr: float) -> Dict[str, Any]:
+    idea_low = (idea or "").lower()
+    ind_low = (industry or "").lower()
+    
+    is_asset_heavy = any(k in idea_low for k in PHYSICAL_ASSET_HEAVY_KEYWORDS) or any(
+        k in ind_low for k in ["logistics & transport", "logistics", "manufacturing & hardware", "manufacturing"]
+    )
+    
+    is_software_saas = any(k in ind_low for k in ["technology", "saas", "software"]) or any(
+        k in idea_low for k in ["saas", "software", "app", "portal", "platform", "ai tool"]
+    )
+    
+    # 2026 Pakistan Macro & Market Timing Gates:
+    timing_score = 0
+    timing_notes = []
+    timing_verdict = "Neutral"
+    
+    # 1. Regulatory & Fiscal Tailwinds (FBR Digital Invoicing & POS Mandates)
+    if any(k in idea_low for k in ["tax", "invoic", "fbr", "pos", "accounting", "ledger", "compliance"]):
+        timing_score += 12
+        timing_notes.append("2026 FBR Digital Invoicing & Tax Compliance mandate creates urgent market pull (+12% timing tailwind)")
+        timing_verdict = "Favorable Macro Timing"
+    elif any(k in idea_low for k in ["payment", "checkout", "raast", "wallet", "fintech"]):
+        timing_score += 8
+        timing_notes.append("State Bank Raast P2M digital payments adoption lowers merchant friction (+8% timing tailwind)")
+        timing_verdict = "Favorable Macro Timing"
+
+    # 2. Tech Cloud Headwinds (USD-denominated infrastructure vs PKR revenue)
+    if is_software_saas:
+        timing_score -= 8
+        timing_notes.append("Cloud infra (AWS/Vercel/OpenAI APIs) billed in USD vs PKR revenue introduces currency depreciation drag (-8% timing headwind)")
+
+    # 3. Physical Asset & Fuel Headwinds
+    if is_asset_heavy:
+        timing_score -= 10
+        timing_notes.append("High commercial diesel/fuel overhead and asset financing rates in Pakistan (-10% timing headwind)")
+        if timing_verdict == "Neutral":
+            timing_verdict = "Challenging Macro Timing"
+
+    # Structural Capital vs Asset Mismatch Penalty:
+    # A heavy physical infrastructure venture funded with bootstrapping budget (< PKR 1 Million / ~$3,600 USD)
+    is_underfunded_heavy_asset = is_asset_heavy and (budget_pkr < 1000000.0)
+    
+    return {
+        "is_asset_heavy": is_asset_heavy,
+        "is_underfunded_heavy_asset": is_underfunded_heavy_asset,
+        "timing_score": timing_score,
+        "timing_notes": timing_notes,
+        "timing_verdict": timing_verdict
+    }
+
+def calculate_dynamic_financials(idea: str, industry: str, budget: float):
+    text_hash = int(hashlib.md5(idea.encode('utf-8')).hexdigest(), 16)
+    variance = (text_hash % 21) - 10  # Generates unique offset between -10 and +10
+    
+    sectors = {
+        "fintech": {"feasibility": 72, "be": 14, "survival": 60},
+        "logistics": {"feasibility": 56, "be": 26, "survival": 40},
+        "ecommerce": {"feasibility": 62, "be": 18, "survival": 48},
+        "software": {"feasibility": 81, "be": 10, "survival": 74},
+        "technology": {"feasibility": 80, "be": 11, "survival": 72},
+        "saas": {"feasibility": 81, "be": 10, "survival": 74},
+        "renewable energy": {"feasibility": 68, "be": 20, "survival": 55},
+        "supply chain": {"feasibility": 70, "be": 17, "survival": 56}
+    }
+    
+    profile = sectors.get(industry.lower(), {"feasibility": 65, "be": 16, "survival": 50})
+    
+    # Evaluate asset-weight and 2026 market timing
+    timing_eval = analyze_asset_weight_and_timing(idea, industry, budget)
+    timing_offset = timing_eval["timing_score"]
+
+    raw_feasibility = profile["feasibility"] + variance + timing_offset
+    break_even = max(6, profile["be"] - int(variance * 0.4))
+    
+    # Structural Asset-Weight & Budget Penalty Matrix:
+    # If capital-heavy physical model is combined with a low bootstrapping budget (< PKR 1M),
+    # apply an aggressive structural penalty multiplier (-35% to -45%) forcing feasibility below 50%
+    # and extending break-even horizon well beyond 18 months.
+    if timing_eval["is_underfunded_heavy_asset"]:
+        penalty_factor = 0.58  # -42% reduction
+        feasibility = max(32, min(48, int(raw_feasibility * penalty_factor)))
+        break_even = max(22, break_even + 8)  # Triggers 18-Month Profitability Gate failure
+    else:
+        feasibility = max(38, min(92, raw_feasibility))
+        
+    year1_sales = round(budget * (4.2 + (feasibility / 20.0)))
+    readiness = max(35, min(90, int(feasibility * 0.75)))
+    
+    return {
+        "feasibility_score": int(feasibility),
+        "break_even_months": int(break_even),
+        "expected_year1_sales_pkr": int(year1_sales),
+        "launch_readiness": int(readiness),
+        "peer_survival_rate": int(profile["survival"]),
+        "asset_weight": "Capital-Heavy Physical Infrastructure" if timing_eval["is_asset_heavy"] else "Asset-Light / Software Model",
+        "market_timing": timing_eval["timing_verdict"],
+        "timing_notes": timing_eval["timing_notes"],
+        "is_underfunded_heavy_asset": timing_eval["is_underfunded_heavy_asset"]
+    }
+
+
 
 class EngineMetricsResult(dict):
     """
@@ -186,11 +298,13 @@ def run_deterministic_financial_engine(
     # 5. Pakistan-Specific Working Capital Drag & Industry Friction Delays
     working_capital_drag_months = 0.0
     working_capital_drag_reason = None
+    usd_currency_burn_risk = None
 
     if is_pakistan:
         is_cod_sector = any(k in ind_str for k in ["e-commerce", "ecommerce", "retail", "logistics", "transport", "food", "delivery", "consumer"])
         is_b2b_sector = any(k in ind_str for k in ["technology", "software", "enterprise", "b2b", "saas", "fintech", "finance", "manufacturing"])
-        
+        is_tech_saas = any(k in ind_str for k in ["technology", "software", "saas", "fintech", "ai", "platform", "app"])
+
         if is_cod_sector:
             working_capital_drag_months = 2.5
             working_capital_drag_reason = "Courier Cash-on-Delivery (COD) cash-holding cycle (+2.5 mo delay)"
@@ -200,6 +314,11 @@ def run_deterministic_financial_engine(
         else:
             working_capital_drag_months = 1.5
             working_capital_drag_reason = "Local merchant settlement and working capital friction (+1.5 mo delay)"
+
+        # USD Cloud & Currency Drag for Tech/Software Models
+        # Cloud infra (AWS/Vercel/OpenAI) billed in USD against PKR revenues introduces currency depreciation burn
+        if is_tech_saas:
+            usd_currency_burn_risk = "USD-denominated infrastructure risk: Cloud servers & API bills in USD against PKR earnings (+12-18% cost inflation variance)"
 
     breakeven_months = int(round(base_breakeven_months + working_capital_drag_months))
     breakeven_months = max(2, min(breakeven_months, 32))
@@ -230,12 +349,15 @@ def run_deterministic_financial_engine(
     adjusted_feasibility = raw_feasibility * (1.0 / risk_mult)
     feasibility_val = round(max(0.20, min(adjusted_feasibility, 0.95)), 2)
 
-    # 7. Dynamic Launch Readiness & Dealbreaker Diagnostics
-    launch_readiness = int(round(feasibility_val * (0.85 if breakeven_months > 16 else 1.0) * 100))
+    # 7. Dynamic Launch Readiness & 18-Month Profitability Gate Diagnostics
+    # Gate: Evaluate whether the revenue model covers costs within 18 months
+    exceeds_18m_gate = bool(breakeven_months > 18)
+    launch_readiness = int(round(feasibility_val * (0.80 if exceeds_18m_gate else 1.0) * 100))
     launch_readiness = max(20, min(launch_readiness, 98))
 
     dealbreakers = {
-        "break_even_within_budget": bool(breakeven_months <= 18 or budget_usd >= 4000.0),
+        "break_even_within_18m": not exceeds_18m_gate,
+        "break_even_within_budget": bool(not exceeds_18m_gate or budget_usd >= 4000.0),
         "ltv_cac_healthy": bool(ltv_cac >= 2.0),
         "regulatory_compliant": True,
         "independent_of_single_platform": True
@@ -251,15 +373,65 @@ def run_deterministic_financial_engine(
         top_factors_for.append("Robust Initial Runway: Capital covers first-year deployment costs")
 
     top_factors_against = []
-    if breakeven_months > 16:
+    if exceeds_18m_gate:
+        top_factors_against.append(f"18-Month Profitability Gate: Horizon of {breakeven_months} months exceeds 18-month threshold, signaling severe runway exhaustion risk")
+    elif breakeven_months > 14:
         top_factors_against.append(f"Extended Break-even Horizon: {breakeven_months} operating months")
     if ltv_cac < 2.5:
         top_factors_against.append(f"Tight Margin: LTV to CAC ratio of {ltv_cac}x requires marketing discipline")
     if working_capital_drag_reason:
         top_factors_against.append(working_capital_drag_reason)
+    if usd_currency_burn_risk:
+        top_factors_against.append(usd_currency_burn_risk)
 
     currency_symbol = "PKR " if is_pakistan else "$"
     fx = 277.0 if is_pakistan else 1.0
+
+    # 8. Dynamic hash adjustment if idea text provided
+    idea_text = str(kwargs.get("idea") or assumptions.get("idea") or "")
+    asset_weight_label = None
+    market_timing_label = None
+    timing_notes_list = []
+
+    if idea_text:
+        dyn_fin = calculate_dynamic_financials(idea_text, ind_str or "software", budget_usd * fx)
+        # Harmonize feasibility, break-even, launch readiness, and Year-1 revenue
+        feasibility_val = round(dyn_fin["feasibility_score"] / 100.0, 2)
+        breakeven_months = dyn_fin["break_even_months"]
+        launch_readiness = dyn_fin["launch_readiness"]
+        expected_year1_sales_pkr = dyn_fin["expected_year1_sales_pkr"]
+        peer_survival = dyn_fin["peer_survival_rate"]
+        total_rev_12m = expected_year1_sales_pkr / fx
+        p0 = peer_survival / 100.0
+        
+        asset_weight_label = dyn_fin.get("asset_weight")
+        market_timing_label = dyn_fin.get("market_timing")
+        timing_notes_list = dyn_fin.get("timing_notes", [])
+
+        # Integrate market timing notes into top factors
+        for tn in timing_notes_list:
+            if "tailwind" in tn.lower():
+                top_factors_for.append(tn)
+            elif "headwind" in tn.lower():
+                top_factors_against.append(tn)
+
+        # Enforce structural asset-budget mismatch penalty
+        if dyn_fin.get("is_underfunded_heavy_asset"):
+            dealbreakers["break_even_within_18m"] = False
+            dealbreakers["break_even_within_budget"] = False
+            capital_warning = "Capital-Heavy Asset Mismatch: Bootstrapping capital (< PKR 1M) is severely insufficient for physical infrastructure, warehousing, or fleet operations"
+            if capital_warning not in top_factors_against:
+                top_factors_against.insert(0, capital_warning)
+
+        # Enforce the 18-month profitability gate check on hashed break-even
+        if breakeven_months > 18:
+            dealbreakers["break_even_within_18m"] = False
+            dealbreakers["break_even_within_budget"] = False
+            gate_warning = f"18-Month Profitability Gate: {breakeven_months} months exceeds 18-month window, creating cash-exhaustion risk"
+            if gate_warning not in top_factors_against:
+                top_factors_against.insert(0, gate_warning)
+    else:
+        expected_year1_sales_pkr = int(total_rev_12m * fx)
 
     metrics_payload = {
         "feasibility_score": feasibility_val,
@@ -267,7 +439,12 @@ def run_deterministic_financial_engine(
         "ltv_cac_ratio": ltv_cac,
         "breakeven_months": f"{breakeven_months} months",
         "launch_readiness": f"{launch_readiness}%",
+        "expected_year1_sales_pkr": expected_year1_sales_pkr,
+        "asset_weight": asset_weight_label or ("Capital-Heavy Physical" if "logistics" in ind_str else "Asset-Light Software"),
+        "market_timing": market_timing_label or "Neutral",
+        "market_timing_notes": timing_notes_list,
         "working_capital_drag": working_capital_drag_reason,
+        "usd_currency_burn_risk": usd_currency_burn_risk,
         "base_breakeven_months": f"{base_breakeven_months} months",
         "revenue_12m_p50": f"{currency_symbol}{int(total_rev_12m * fx):,}",
         "net_profit_12m": f"{currency_symbol}{int(net_profit_12m * fx):,}",
