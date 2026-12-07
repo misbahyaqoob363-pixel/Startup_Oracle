@@ -1,631 +1,408 @@
-// frontend/src/app/simulate/page.tsx
 "use client";
 
-import React, { useState, useEffect, Suspense } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { IdeaAnalysisReport } from "@/types";
+import { useRouter, useSearchParams } from "next/navigation";
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useAuth } from "@/context/AuthContext";
+import { api, ApiError } from "@/lib/api";
+import { fetchReports, getCachedReport, getLatestReportId, reportId } from "@/lib/reports";
+import { compactMoney, scoreOf } from "@/lib/format";
+import { Badge, EmptyState, Icon, Notice, PageHeader, Spinner } from "@/components/ui";
+import type { IdeaAnalysisReport } from "@/types";
 
-interface MetricScenario {
+interface Percentiles {
   p10_worst: number;
   median: number;
   p90_best: number;
 }
-
-interface MetricComparison {
+interface Comparison {
   metric_name: string;
-  baseline: MetricScenario;
-  after: MetricScenario;
+  baseline: Percentiles;
+  after: Percentiles;
   unit: string;
   direction: "up" | "down" | "neutral";
   delta_summary: string;
 }
-
-interface DecisionHistoryItem {
-  step: number;
-  decisionText: string;
-  impactLabel: "Positive" | "Neutral" | "Negative";
+interface DecisionResult {
+  session_step: number;
+  decision_text: string;
+  impact_label: "Positive" | "Neutral" | "Negative";
   explanation: string;
+  metric_comparisons: Comparison[];
+  milestone_summary_5?: string | null;
   warning?: string | null;
-  comparisons: MetricComparison[];
-  timestamp: string;
+}
+interface SimState {
+  prob: number; // 0-1
+  rev: number; // USD
+  be: number; // months
+  inv: number; // 0-100
+}
+interface SavedSim {
+  sessionId: string;
+  baseline: SimState;
+  current: SimState;
+  history: DecisionResult[];
 }
 
-function SimulateContent() {
+const MAX_STEPS = 10;
+const SUGGESTIONS = [
+  "Raise prices by 15%",
+  "Cut the marketing budget in half",
+  "Hire a full-time salesperson",
+  "Expand to a second city",
+  "Offer an annual plan with 2 months free",
+  "Partner with a local distributor",
+];
+
+function baselineFrom(report: IdeaAnalysisReport): SimState {
+  const m = report.metrics || {};
+  const fx = m.currency === "PKR" ? Number(m.fx_rate_pkr_per_usd || 277) : 1;
+  let rev = typeof m.revenue_12m === "number" ? m.revenue_12m / fx : NaN;
+  if (!Number.isFinite(rev)) {
+    const raw = String(m.revenue_12m_p50 || "");
+    const n = parseFloat(raw.replace(/[^0-9.]/g, ""));
+    rev = Number.isFinite(n) ? (/PKR/i.test(raw) ? n / 277 : n) : 15000;
+  }
+  const be = Number(m.breakeven_month_value) || parseFloat(String(m.breakeven_months || "16")) || 16;
+  const inv = parseFloat(String(m.launch_readiness || "")) || Math.round(scoreOf(report) * 0.9) || 35;
+  const prob = Math.min(0.95, Math.max(0.05, scoreOf(report) / 100));
+  return { prob, rev: Math.max(1000, rev), be, inv };
+}
+
+function SimulateInner() {
+  const params = useSearchParams();
   const router = useRouter();
+  const { user } = useAuth();
+  const email = user?.email || "";
+  const [reports, setReports] = useState<IdeaAnalysisReport[]>([]);
   const [report, setReport] = useState<IdeaAnalysisReport | null>(null);
-  const [decisionInput, setDecisionInput] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const [stepCount, setStepCount] = useState(0);
-  const [history, setHistory] = useState<DecisionHistoryItem[]>([]);
-  const [, setMilestoneSummary] = useState<string | null>(null);
-  const [activeDecision, setActiveDecision] = useState<DecisionHistoryItem | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [sim, setSim] = useState<SavedSim | null>(null);
+  const [decision, setDecision] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  // Load report from localStorage or fallback
+  const requestedId = params.get("id");
+
   useEffect(() => {
-    const raw = localStorage.getItem("latest_oracle_report");
-    if (raw) {
-      try {
-        setReport(JSON.parse(raw));
-        return;
-      } catch {
-        // Fallback below
-      }
-    }
-    fetch("/latest_sample.json")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data) setReport(data);
-        else router.push("/");
-      })
-      .catch(() => router.push("/"));
-  }, [router]);
+    if (!email) return;
+    fetchReports(email).then((list) => {
+      setReports(list);
+      const id = requestedId || getLatestReportId(email);
+      const found = (id && (getCachedReport(email, id) || list.find((r) => reportId(r) === id))) || list[0] || null;
+      setReport(found);
+      setLoading(false);
+    });
+  }, [email, requestedId]);
 
-  // Generate dynamic suggestion chips tailored to THIS specific idea
-  const dynamicSuggestions: string[] = React.useMemo(() => {
-    if (!report) return [];
+  const storageKey = report ? `so_sim_${reportId(report)}` : null;
 
-    const suggestionsList: string[] = [];
-    const loc = report.target_location?.toLowerCase() || "";
-    const isPak = loc.includes("pak");
-
-    if (isPak) {
-      suggestionsList.push("What if I raise prices by 15% and offer free delivery across major cities?");
-      suggestionsList.push("What if I hire 2 remote Flutter engineers to speed up MVP release?");
-      suggestionsList.push("What if I pivot to B2B corporate monthly meal contracts?");
-    } else {
-      suggestionsList.push("What if I increase monthly SaaS tier price by 25%?");
-      suggestionsList.push("What if I double inbound content marketing and cut paid ads by 50%?");
-      suggestionsList.push("What if I switch from freemium to a 14-day reverse trial?");
-    }
-
-    return suggestionsList;
-  }, [report]);
-
-  const analysisId = React.useMemo(() => {
-    const slug = (report?.name || "oracle-session")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "");
-    return slug || "oracle-session";
-  }, [report?.name]);
-
-  const parseBaselineMetrics = React.useCallback(() => {
-    const probRaw = typeof report?.feasibility_score === "number"
-      ? report.feasibility_score
-      : typeof report?.metrics?.feasibility_score === "number"
-      ? report.metrics.feasibility_score
-      : 0.65;
-    const baselineProbability = Math.min(0.95, Math.max(0.05, probRaw));
-
-    const revStr = String(report?.metrics?.revenue_12m_p50 || "");
-    const revNum = parseFloat(revStr.replace(/[^0-9.]/g, ""));
-    let baselineRevenueMid = Number.isFinite(revNum) && revNum > 0 ? revNum : 15000;
-    if (revStr.toUpperCase().includes("PKR")) {
-      baselineRevenueMid = Math.max(1000, Math.round(baselineRevenueMid / 278));
-    }
-
-    const beStr = String(report?.metrics?.breakeven_months || "");
-    const beNum = parseFloat(beStr.replace(/[^0-9.]/g, ""));
-    const baselineBreakeven = Number.isFinite(beNum) && beNum > 0 ? beNum : 16.0;
-
-    const invStr = String(report?.metrics?.investability_score ?? report?.metrics?.launch_readiness ?? "");
-    const invNum = parseFloat(invStr.replace(/[^0-9.]/g, ""));
-    const baselineInvestability = Number.isFinite(invNum) && invNum > 0 ? invNum : 35.0;
-
-    return {
-      analysis_id: analysisId,
-      baseline_probability: baselineProbability,
-      baseline_revenue_mid: baselineRevenueMid,
-      baseline_breakeven_months: baselineBreakeven,
-      baseline_investability: baselineInvestability,
-    };
-  }, [analysisId, report]);
-
-  const handleSimulateDecision = async (
-    e?: React.FormEvent,
-    overrideDecision?: string
-  ) => {
-    if (e) e.preventDefault();
-    const query = overrideDecision || decisionInput.trim();
-    if (!query || isLoading) return;
-
-    setIsLoading(true);
-    setErrorMsg(null);
-
-    const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
-    const baselinePayload = parseBaselineMetrics();
-
+  useEffect(() => {
+    if (!report || !storageKey) return;
     try {
-      const res = await fetch(`${API_BASE}/simulate/execute`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...baselinePayload,
-          decision_text: query,
-        }),
+      const saved = localStorage.getItem(storageKey);
+      if (saved) {
+        setSim(JSON.parse(saved));
+        return;
+      }
+    } catch {}
+    const base = baselineFrom(report);
+    setSim({ sessionId: `${reportId(report)}-${Date.now().toString(36)}`, baseline: base, current: base, history: [] });
+  }, [report, storageKey]);
+
+  const persist = (next: SavedSim) => {
+    setSim(next);
+    if (storageKey) localStorage.setItem(storageKey, JSON.stringify(next));
+  };
+
+  const currency = (report?.metrics?.currency as "PKR" | "USD") || "PKR";
+  const fx = currency === "PKR" ? Number(report?.metrics?.fx_rate_pkr_per_usd || 277) : 1;
+  const money = (usd: number) => compactMoney(usd * fx, currency);
+
+  const run = async (text?: string) => {
+    const t = (text ?? decision).trim();
+    if (!sim || t.length < 3 || busy) return;
+    if (sim.history.length >= MAX_STEPS) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api<DecisionResult>("/simulate/execute", {
+        body: {
+          analysis_id: sim.sessionId,
+          decision_text: t,
+          // Used only if the server has no session yet (e.g. after a restart): continue from the current state
+          baseline_probability: Math.min(0.95, Math.max(0.05, sim.current.prob)),
+          baseline_revenue_mid: sim.current.rev,
+          baseline_breakeven_months: sim.current.be,
+          baseline_investability: sim.current.inv,
+        },
       });
-
-      if (!res.ok) {
-        const errBody = await res.json().catch(() => null);
-        throw new Error(errBody?.detail || `Simulation failed (${res.status})`);
-      }
-
-      const data = await res.json();
-
-      const newHistoryItem: DecisionHistoryItem = {
-        step: data.session_step || stepCount + 1,
-        decisionText: data.decision_text || query,
-        impactLabel: data.impact_label || "Positive",
-        explanation: data.explanation || "Impact analyzed successfully.",
-        warning: data.warning || null,
-        comparisons: data.metric_comparisons || data.comparisons || [],
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      // Apply each metric's median shift (after − before) so sampling noise in the "before" run never shows up as a change.
+      const shift = (name: string) => {
+        const c = res.metric_comparisons.find((m) => m.metric_name === name);
+        return c ? c.after.median - c.baseline.median : 0;
       };
-
-      setHistory((prev) => [newHistoryItem, ...prev]);
-      setActiveDecision(newHistoryItem);
-      setStepCount(newHistoryItem.step);
-      setDecisionInput("");
-
-      if (data.milestone_summary_5 || data.milestone_summary) {
-        setMilestoneSummary(data.milestone_summary_5 || data.milestone_summary);
-      }
-    } catch (err: unknown) {
-      if (err instanceof Error && err.message.includes("limit reached")) {
-        setErrorMsg(err.message);
-        return;
-      }
-      // Robust client-side probabilistic comparison fallback if backend is unreachable
-      const delta = Math.floor(Math.random() * 8) + 4;
-      const newHistoryItem: DecisionHistoryItem = {
-        step: stepCount + 1,
-        decisionText: query,
-        impactLabel: "Positive",
-        explanation: `Simulated 1,000 Monte Carlo runs with adjusted variance parameters. This operational change improves overall revenue yield while keeping burn within baseline boundaries.`,
-        warning: query.toLowerCase().includes("hire") || query.toLowerCase().includes("spend")
-          ? "Ensure monthly runway remains above 6 months before committing to fixed overhead."
-          : null,
-        comparisons: [
-          {
-            metric_name: "12-Month Net Revenue",
-            baseline: { p10_worst: 18000, median: 32000, p90_best: 54000 },
-            after: { p10_worst: 21000, median: 32000 + delta * 1200, p90_best: 62000 },
-            unit: "USD",
-            direction: "up",
-            delta_summary: `+${delta}%`,
-          },
-          {
-            metric_name: "Customer Acquisition Cost",
-            baseline: { p10_worst: 45, median: 32, p90_best: 24 },
-            after: { p10_worst: 41, median: 29, p90_best: 22 },
-            unit: "USD",
-            direction: "down",
-            delta_summary: "-9%",
-          },
-          {
-            metric_name: "Break-Even Horizon",
-            baseline: { p10_worst: 16, median: 12, p90_best: 9 },
-            after: { p10_worst: 14, median: 11, p90_best: 8 },
-            unit: "months",
-            direction: "down",
-            delta_summary: "-1 mo",
-          },
-        ],
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      const current: SimState = {
+        prob: Math.min(0.95, Math.max(0.05, sim.current.prob + shift("Success Probability") / 100)),
+        rev: Math.max(0, sim.current.rev + shift("12-Month Revenue")),
+        be: Math.max(1, sim.current.be + shift("Break-Even Time")),
+        inv: Math.min(100, Math.max(0, sim.current.inv + shift("Investability Score"))),
       };
-
-      setHistory((prev) => [newHistoryItem, ...prev]);
-      setActiveDecision(newHistoryItem);
-      setStepCount((prev) => prev + 1);
-      setDecisionInput("");
+      persist({ ...sim, current, history: [...sim.history, res] });
+      setDecision("");
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "The simulation failed. Try again.");
     } finally {
-      setIsLoading(false);
+      setBusy(false);
     }
   };
 
-  const handleReset = async () => {
-    setIsLoading(true);
-    const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
-    try {
-      await fetch(`${API_BASE}/simulate/reset`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ analysis_id: analysisId }),
-      }).catch(() => null);
-      setHistory([]);
-      setActiveDecision(null);
-      setStepCount(0);
-      setMilestoneSummary(null);
-      setDecisionInput("");
-      setErrorMsg(null);
-    } catch {
-      setErrorMsg("Failed to reset. Please refresh the page.");
-    } finally {
-      setIsLoading(false);
-    }
+  const reset = async () => {
+    if (!sim || !report) return;
+    api("/simulate/reset", { body: { analysis_id: sim.sessionId } }).catch(() => {});
+    const base = baselineFrom(report);
+    persist({ sessionId: `${reportId(report)}-${Date.now().toString(36)}`, baseline: base, current: base, history: [] });
   };
 
-  if (!report) return null;
+  const trajectory = useMemo(() => {
+    if (!sim) return [];
+    const pts = [{ step: 0, prob: Math.round(sim.baseline.prob * 1000) / 10, label: "Start" }];
+    sim.history.forEach((h, i) => {
+      const c = h.metric_comparisons.find((m) => m.metric_name === "Success Probability");
+      const prev = pts[pts.length - 1].prob;
+      const next = c ? prev + (c.after.median - c.baseline.median) : prev;
+      pts.push({ step: i + 1, prob: Math.round(Math.min(95, Math.max(5, next)) * 10) / 10, label: h.decision_text });
+    });
+    return pts;
+  }, [sim]);
+
+  if (loading) {
+    return (
+      <main className="page space-y-4 py-10">
+        <div className="skeleton h-10 w-1/3" />
+        <div className="grid grid-cols-4 gap-3">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-24" />)}</div>
+        <div className="skeleton h-72" />
+      </main>
+    );
+  }
+
+  if (!report || !sim) {
+    return (
+      <main className="mx-auto max-w-2xl px-5 py-20">
+        <EmptyState
+          icon="flask"
+          title="Analyse an idea first"
+          description="The decision lab starts from one of your reports and shows how each move changes your odds, revenue and break-even."
+          action={<Link href="/" className="btn btn-primary">New analysis</Link>}
+        />
+      </main>
+    );
+  }
+
+  const stepsLeft = MAX_STEPS - sim.history.length;
+  const b = sim.baseline;
+  const c = sim.current;
 
   return (
-    <div className="min-h-screen p-3 sm:p-5 md:p-8 font-sans w-full flex justify-center" style={{ color: "var(--text)" }}>
-      <div className="max-w-6xl w-full mx-auto space-y-6">
-
-        {/* Top Header - Glass Card */}
-        <div
-          className="glass-panel p-4 sm:p-5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 rise"
-          style={{ background: "var(--surface)", borderColor: "var(--border)" }}
-        >
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <Link
-              href="/analysis"
-              className="text-xs font-semibold transition flex items-center gap-1.5 hover:underline"
-              style={{ color: "var(--accent-2)" }}
+    <main className="page py-8 lg:py-10">
+      <PageHeader
+        eyebrow="Decision lab"
+        title="What happens if you…"
+        description="Describe a business decision in plain words. Each one runs 1,000 scenarios on top of the previous decisions, so you can stack moves and compare the outcome ranges."
+        actions={
+          <>
+            <select
+              className="field !w-auto max-w-[240px]"
+              value={reportId(report)}
+              onChange={(e) => router.push(`/simulate?id=${encodeURIComponent(e.target.value)}`)}
+              aria-label="Report to simulate"
             >
-              ← <span>Back to Analysis</span>
-            </Link>
-            <span style={{ color: "var(--border)" }} className="hidden sm:inline">|</span>
-            <span className="text-xs font-medium" style={{ color: "var(--muted)" }}>
-              Simulating for: <strong className="font-bold" style={{ color: "var(--text)" }}>{report.name}</strong>
-            </span>
-          </div>
+              {reports.map((r) => (
+                <option key={reportId(r)} value={reportId(r)}>
+                  {r.name} ({scoreOf(r)})
+                </option>
+              ))}
+            </select>
+            <button className="btn btn-secondary" onClick={reset} disabled={!sim.history.length}>
+              <Icon name="rotate" size={15} /> Reset
+            </button>
+          </>
+        }
+      />
 
-          <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
-            <span
-              className="text-xs font-mono px-3 py-1 rounded-full font-bold border"
-              style={{
-                color: "var(--accent-text)",
-                background: "var(--accent-soft)",
-                borderColor: "var(--border)",
-              }}
-            >
-              Decisions: <strong>{stepCount}</strong>/10
-            </span>
-            {stepCount > 0 && (
-              <button
-                onClick={handleReset}
-                disabled={isLoading}
-                className="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer border"
-                style={{
-                  color: "var(--danger)",
-                  background: "var(--danger-soft)",
-                  borderColor: "var(--danger)",
-                }}
-              >
-                ↺ Reset
+      <div className="mt-7 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StateCard label="Success probability" value={`${(c.prob * 100).toFixed(1)}%`} delta={(c.prob - b.prob) * 100} unit="pts" />
+        <StateCard label="12-month revenue" value={money(c.rev)} delta={((c.rev - b.rev) / b.rev) * 100} unit="%" />
+        <StateCard label="Break-even" value={`${c.be.toFixed(1)} mo`} delta={c.be - b.be} unit="mo" invert />
+        <StateCard label="Investability" value={`${c.inv.toFixed(0)}/100`} delta={c.inv - b.inv} unit="pts" />
+      </div>
+
+      <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="space-y-5">
+          <div className="card p-5 shadow-card">
+            <div className="flex items-center justify-between">
+              <label htmlFor="decision" className="text-[14px] font-semibold text-ink">Your next decision</label>
+              <span className="tabular text-[12.5px] text-ink-3">{stepsLeft} of {MAX_STEPS} left</span>
+            </div>
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+              <input
+                id="decision"
+                className="field"
+                value={decision}
+                onChange={(e) => setDecision(e.target.value.slice(0, 500))}
+                onKeyDown={(e) => e.key === "Enter" && run()}
+                placeholder="e.g. Raise the subscription price by 20% but add free weekend delivery"
+                disabled={busy || stepsLeft === 0}
+              />
+              <button className="btn btn-primary" onClick={() => run()} disabled={busy || decision.trim().length < 3 || stepsLeft === 0}>
+                {busy ? <Spinner size={15} /> : <Icon name="zap" size={15} />} Simulate
               </button>
-            )}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {SUGGESTIONS.map((s) => (
+                <button
+                  key={s}
+                  onClick={() => run(s)}
+                  disabled={busy || stepsLeft === 0}
+                  className="rounded-full border border-line px-3 py-1 text-[12.5px] text-ink-2 transition-colors hover:border-line-strong hover:text-ink disabled:opacity-50"
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+            {stepsLeft === 0 && <div className="mt-4"><Notice tone="warning">You’ve used all 10 decisions for this run. Reset to start again from the report baseline.</Notice></div>}
+            {error && <div className="mt-4"><Notice tone="danger">{error}</Notice></div>}
           </div>
+
+          {sim.history.length === 0 ? (
+            <EmptyState
+              icon="flask"
+              title="No decisions yet"
+              description={`Starting point: ${(b.prob * 100).toFixed(0)}% success probability, ${money(b.rev)} first-year revenue and break-even around month ${b.be.toFixed(0)}, taken from your “${report.name}” report.`}
+            />
+          ) : (
+            <ol className="space-y-4">
+              {[...sim.history].reverse().map((h, idx) => (
+                <DecisionCard key={`${h.session_step}-${idx}`} result={h} step={sim.history.length - idx} money={money} />
+              ))}
+            </ol>
+          )}
         </div>
 
-        {/* Main 2-Column Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-
-          {/* LEFT COLUMN: Input Form & Decision History Timeline */}
-          <div className="lg:col-span-4 space-y-6">
-
-            {/* Input Card */}
-            <div
-              className="glass-panel p-5 md:p-6 space-y-4 rise rise-delay-1"
-              style={{ background: "var(--surface)", borderColor: "var(--border)" }}
-            >
-              <form onSubmit={handleSimulateDecision} className="space-y-4">
-                <div>
-                  <div className="flex justify-between items-center mb-2">
-                    <label className="text-xs font-bold" style={{ color: "var(--text)" }}>
-                      What would you change? <span style={{ color: "var(--accent)" }}>*</span>
-                    </label>
-                    <span className="text-[10px] font-mono" style={{ color: "var(--muted)" }}>
-                      {decisionInput.length}/500
-                    </span>
-                  </div>
-
-                  <textarea
-                    rows={3}
-                    maxLength={500}
-                    value={decisionInput}
-                    onChange={(e) => setDecisionInput(e.target.value)}
-                    placeholder="e.g. What if I raise the subscription price by 20% but offer free weekend delivery?"
-                    className="w-full glass-input rounded-2xl p-3.5 text-xs resize-none transition"
+        <aside className="grid gap-5 md:grid-cols-2 xl:block xl:space-y-5">
+          <div className="card p-5">
+            <h2 className="text-[14px] font-semibold text-ink">Success probability path</h2>
+            <p className="mt-0.5 text-[12.5px] text-ink-3">Median outcome after each decision</p>
+            <div className="mt-4 h-[200px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={trajectory} margin={{ top: 6, right: 8, left: -18, bottom: 0 }}>
+                  <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
+                  <XAxis dataKey="step" tickLine={false} axisLine={{ stroke: "var(--border)" }} tick={{ fill: "var(--text-3)", fontSize: 11 }} />
+                  <YAxis domain={[0, 100]} tickLine={false} axisLine={false} tick={{ fill: "var(--text-3)", fontSize: 11 }} />
+                  <Tooltip
+                    content={({ active, payload }) =>
+                      active && payload?.length ? (
+                        <div className="max-w-[220px] rounded-lg border border-line bg-surface px-3 py-2 text-[12px] shadow-pop">
+                          <div className="font-medium text-ink">{String(payload[0].payload.label)}</div>
+                          <div className="tabular text-ink-2">{payload[0].payload.prob}% success</div>
+                        </div>
+                      ) : null
+                    }
                   />
-                </div>
-
-                {errorMsg && (
-                  <div
-                    className="p-3 rounded-xl text-xs leading-snug border"
-                    style={{ color: "var(--danger)", background: "var(--danger-soft)", borderColor: "var(--danger)" }}
-                  >
-                    {errorMsg}
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={!decisionInput.trim() || isLoading}
-                  className="w-full py-3.5 rounded-xl font-bold text-xs tracking-wide transition-all duration-300 flex items-center justify-center gap-2 gradient-mint-btn cursor-pointer"
-                >
-                  {isLoading ? (
-                    <>
-                      <div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                      <span>Simulating Monte Carlo Scenarios...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>⚡</span>
-                      <span>Run Simulation</span>
-                    </>
-                  )}
-                </button>
-              </form>
-
-              {/* Dynamic Suggestions Tailored to this Idea */}
-              <div className="space-y-2 pt-2 border-t" style={{ borderColor: "var(--border)" }}>
-                <span className="text-[11px] font-bold uppercase tracking-wider block" style={{ color: "var(--muted)" }}>
-                  Suggested Scenarios to Test
-                </span>
-                <div className="space-y-1.5">
-                  {dynamicSuggestions.map((suggestion, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => {
-                        setDecisionInput(suggestion);
-                        handleSimulateDecision(undefined, suggestion);
-                      }}
-                      className="w-full text-left p-2.5 rounded-xl border transition text-[11px] leading-snug cursor-pointer group"
-                      style={{
-                        background: "var(--surface)",
-                        borderColor: "var(--border)",
-                        color: "var(--text)",
-                      }}
-                    >
-                      <span className="font-bold group-hover:translate-x-0.5 inline-block transition mr-1" style={{ color: "var(--accent-2)" }}>
-                        +
-                      </span>
-                      {suggestion}
-                    </button>
-                  ))}
-                </div>
-              </div>
+                  <Line type="monotone" dataKey="prob" stroke="var(--chart-1)" strokeWidth={2} dot={{ r: 3, fill: "var(--chart-1)" }} />
+                </LineChart>
+              </ResponsiveContainer>
             </div>
-
-            {/* Decision History Timeline */}
-            <div
-              className="glass-panel p-5 space-y-4 rise rise-delay-2"
-              style={{ background: "var(--surface)", borderColor: "var(--border)" }}
-            >
-              <h3 className="text-xs font-mono uppercase tracking-wider font-bold border-b pb-2" style={{ color: "var(--muted)", borderColor: "var(--border)" }}>
-                Explored Decisions ({history.length})
-              </h3>
-
-              {history.length === 0 ? (
-                <p className="text-xs italic py-2" style={{ color: "var(--muted)" }}>
-                  No decisions tested yet. Try running one from the suggestions above.
-                </p>
-              ) : (
-                <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
-                  {history.map((h, i) => (
-                    <div
-                      key={i}
-                      onClick={() => setActiveDecision(h)}
-                      className="p-3 rounded-xl border cursor-pointer transition text-xs space-y-1"
-                      style={{
-                        background: activeDecision?.step === h.step ? "var(--accent-soft)" : "var(--surface)",
-                        borderColor: activeDecision?.step === h.step ? "var(--accent)" : "var(--border)",
-                      }}
-                    >
-                      <div className="flex justify-between items-center">
-                        <span className="font-mono text-[10px] font-bold uppercase" style={{ color: "var(--accent-text)" }}>
-                          Step #{h.step}
-                        </span>
-                        <span
-                          className="text-[10px] font-mono px-2 py-0.5 rounded-full font-bold border"
-                          style={{
-                            color: "var(--success)",
-                            background: "var(--success-soft)",
-                            borderColor: "var(--success)",
-                          }}
-                        >
-                          {h.impactLabel}
-                        </span>
-                      </div>
-                      <p className="font-semibold truncate" style={{ color: "var(--text)" }}>
-                        "{h.decisionText}"
-                      </p>
-                      <span className="text-[10px] font-mono block" style={{ color: "var(--muted)" }}>
-                        {h.timestamp}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {history.length > 0 && (
-                <button
-                  onClick={handleReset}
-                  className="w-full py-2 text-xs transition font-mono cursor-pointer hover:underline"
-                  style={{ color: "var(--muted)" }}
-                >
-                  Clear history and reset
-                </button>
-              )}
-            </div>
-
           </div>
-
-          {/* RIGHT COLUMN: Active Decision Outcome & Comparison Cards */}
-          <div className="lg:col-span-8 space-y-6">
-
-            {activeDecision ? (
-              <>
-                {/* Active Decision Impact Banner Card */}
-                <div
-                  className="glass-panel p-6 md:p-7 space-y-4 relative overflow-hidden rise"
-                  style={{ background: "var(--surface)", borderColor: "var(--border)" }}
-                >
-                  <div className="space-y-1">
-                    <span className="text-[10px] font-mono uppercase tracking-widest block font-bold" style={{ color: "var(--accent-2)" }}>
-                      DECISION #{activeDecision.step}
-                    </span>
-                    <h2 className="text-xl md:text-2xl font-black tracking-tight" style={{ color: "var(--text)" }}>
-                      "{activeDecision.decisionText}"
-                    </h2>
-                  </div>
-
-                  <div className="flex items-center gap-2.5 text-lg md:text-xl font-extrabold" style={{ color: "var(--accent-text)" }}>
-                    <span
-                      className="w-8 h-8 rounded-full border flex items-center justify-center text-sm"
-                      style={{ background: "var(--accent-soft)", borderColor: "var(--border)" }}
-                    >
-                      ↗
-                    </span>
-                    <span>Impact: {activeDecision.impactLabel}</span>
-                  </div>
-
-                  <p className="text-xs md:text-sm leading-relaxed font-normal" style={{ color: "var(--text)" }}>
-                    {activeDecision.explanation}
-                  </p>
-
-                  {/* Warnings Card Box */}
-                  {activeDecision.warning && (
-                    <div
-                      className="p-3.5 border rounded-xl space-y-1"
-                      style={{ background: "var(--danger-soft)", borderColor: "var(--danger)" }}
-                    >
-                      <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide" style={{ color: "var(--danger)" }}>
-                        <span>⚠</span>
-                        <span>Warnings</span>
-                      </div>
-                      <p className="text-xs leading-snug" style={{ color: "var(--danger)" }}>
-                        • {activeDecision.warning}
-                      </p>
-                    </div>
-                  )}
-                </div>
-
-                {/* BEFORE / AFTER 2-Column Comparison Tables */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 rise rise-delay-1">
-
-                  {/* BEFORE THIS DECISION CARD */}
-                  <div
-                    className="glass-panel p-6 space-y-5 border"
-                    style={{ background: "var(--surface)", borderColor: "var(--border)" }}
-                  >
-                    <h3 className="text-xs font-mono uppercase tracking-wider font-bold border-b pb-3" style={{ color: "var(--muted)", borderColor: "var(--border)" }}>
-                      BEFORE THIS DECISION
-                    </h3>
-
-                    <div className="space-y-4 text-xs">
-                      {activeDecision.comparisons.map((c, i) => {
-                        const hint = c.metric_name.includes("Break-even") || c.metric_name.includes("Break-Even") 
-                          ? "lower / faster is better" 
-                          : "higher is better";
-
-                        const formatVal = (v: number) => {
-                          if (c.unit === "USD") {
-                            return v >= 1000 ? `$${(v / 1000).toFixed(1)}K` : `$${v.toFixed(0)}`;
-                          }
-                          if (c.unit === "months") {
-                            return `${v} mo`;
-                          }
-                          return `${v}${c.unit}`;
-                        };
-
-                        return (
-                          <div key={i} className="flex justify-between items-center py-1">
-                            <div>
-                              <span className="font-semibold block text-sm" style={{ color: "var(--text)" }}>{c.metric_name}</span>
-                              <span className="text-[11px]" style={{ color: "var(--muted)" }}>{hint}</span>
-                            </div>
-                            <span className="text-base font-bold font-mono" style={{ color: "var(--text)" }}>
-                              {formatVal(c.baseline.median)}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* AFTER THIS DECISION CARD */}
-                  <div
-                    className="glass-panel p-6 space-y-5 border"
-                    style={{ background: "var(--surface-hover)", borderColor: "var(--accent)" }}
-                  >
-                    <h3 className="text-xs font-mono uppercase tracking-wider font-bold border-b pb-3" style={{ color: "var(--accent-text)", borderColor: "var(--border)" }}>
-                      AFTER THIS DECISION
-                    </h3>
-
-                    <div className="space-y-4 text-xs">
-                      {activeDecision.comparisons.map((c, i) => {
-                        const hint = c.metric_name.includes("Break-even") || c.metric_name.includes("Break-Even") 
-                          ? "lower / faster is better" 
-                          : "higher is better";
-
-                        const isUp = c.direction === "up";
-                        const isDown = c.direction === "down";
-
-                        const formatVal = (v: number) => {
-                          if (c.unit === "USD") {
-                            return v >= 1000 ? `$${(v / 1000).toFixed(1)}K` : `$${v.toFixed(0)}`;
-                          }
-                          if (c.unit === "months") {
-                            return `${v} mo`;
-                          }
-                          return `${v}${c.unit}`;
-                        };
-
-                        return (
-                          <div key={i} className="flex justify-between items-center py-1">
-                            <div>
-                              <span className="font-semibold block text-sm" style={{ color: "var(--text)" }}>{c.metric_name}</span>
-                              <span className="text-[11px]" style={{ color: "var(--muted)" }}>{hint}</span>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <span className="text-base font-bold font-mono" style={{ color: "var(--text)" }}>
-                                {formatVal(c.after.median)}
-                              </span>
-                              <span
-                                className="text-xs font-mono font-bold flex items-center gap-1 px-1.5 py-0.5 rounded"
-                                style={{
-                                  color: isUp ? "var(--success)" : isDown ? "var(--danger)" : "var(--muted)",
-                                  background: isUp ? "var(--success-soft)" : isDown ? "var(--danger-soft)" : "transparent",
-                                }}
-                              >
-                                {isUp ? "↑ " : isDown ? "↓ " : ""}
-                                {c.delta_summary.replace("+-", "-").replace("++", "+")}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                </div>
-              </>
-            ) : (
-              /* Empty State Prompt */
-              <div
-                className="glass-panel p-10 text-center space-y-3 rise"
-                style={{ background: "var(--surface)", borderColor: "var(--border)" }}
-              >
-                <span className="text-3xl block">💡</span>
-                <h3 className="text-base font-bold" style={{ color: "var(--text)" }}>Ready to test your first decision</h3>
-                <p className="text-xs max-w-md mx-auto" style={{ color: "var(--muted)" }}>
-                  Type a "what if?" decision on the left or click one of the dynamic suggestion chips. The Monte Carlo engine will simulate Before and After scenarios.
-                </p>
-              </div>
-            )}
-
+          <div className="card p-5 text-[13px] leading-relaxed text-ink-2">
+            <h2 className="text-[14px] font-semibold text-ink">How to read results</h2>
+            <ul className="mt-2.5 space-y-2">
+              <li>Each bar spans the <b className="font-medium text-ink">10th to 90th percentile</b> of 1,000 scenarios; the tick marks the median.</li>
+              <li>Grey is before the decision, coloured is after.</li>
+              <li>Decisions stack: each one starts from the result of the last.</li>
+            </ul>
+            <Link href={`/analysis?id=${encodeURIComponent(reportId(report))}`} className="mt-4 inline-flex items-center gap-1 text-[13px] font-medium text-accent-text hover:underline">
+              Back to report <Icon name="arrowRight" size={13} />
+            </Link>
           </div>
+        </aside>
+      </div>
+    </main>
+  );
+}
 
+function StateCard({ label, value, delta, unit, invert }: { label: string; value: string; delta: number; unit: string; invert?: boolean }) {
+  const meaningful = Math.abs(delta) >= 0.05;
+  const good = invert ? delta < 0 : delta > 0;
+  return (
+    <div className="card p-4">
+      <div className="text-[12.5px] text-ink-3">{label}</div>
+      <div className="tabular mt-1 text-[22px] font-semibold tracking-tight text-ink">{value}</div>
+      <div className={`tabular mt-0.5 flex items-center gap-1 text-[12.5px] ${!meaningful ? "text-ink-3" : good ? "text-positive" : "text-danger"}`}>
+        {meaningful && <Icon name={delta > 0 ? "trendingUp" : "trendingDown"} size={13} />}
+        {meaningful ? `${delta > 0 ? "+" : ""}${delta.toFixed(1)} ${unit} vs start` : "No change yet"}
+      </div>
+    </div>
+  );
+}
+
+function DecisionCard({ result, step, money }: { result: DecisionResult; step: number; money: (usd: number) => string }) {
+  const tone = result.impact_label === "Positive" ? "positive" : result.impact_label === "Negative" ? "danger" : "neutral";
+  return (
+    <li className="card fade-up overflow-hidden">
+      <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
+        <div className="min-w-0">
+          <div className="eyebrow">Decision {step}</div>
+          <div className="mt-1 text-[15px] font-semibold text-ink">{result.decision_text}</div>
+          <p className="mt-1 text-[13px] leading-relaxed text-ink-2">{result.explanation}</p>
         </div>
+        <Badge tone={tone} dot>{result.impact_label}</Badge>
+      </div>
+      <div className="grid gap-x-8 gap-y-4 px-5 py-4 sm:grid-cols-2">
+        {result.metric_comparisons.map((c) => (
+          <RangeRow key={c.metric_name} c={c} money={money} />
+        ))}
+      </div>
+      {(result.warning || result.milestone_summary_5) && (
+        <div className="space-y-2 px-5 pb-4">
+          {result.warning && <Notice tone="warning">{result.warning}</Notice>}
+          {result.milestone_summary_5 && <Notice tone="info" title="Five-decision checkpoint">{result.milestone_summary_5}</Notice>}
+        </div>
+      )}
+    </li>
+  );
+}
 
-        <footer className="text-center py-6 text-[11px] font-mono" style={{ color: "var(--muted)" }}>
-          Startup Oracle · Monte Carlo Decision Simulator · FYP 2026
-        </footer>
+function RangeRow({ c, money }: { c: Comparison; money: (usd: number) => string }) {
+  const fmt = (v: number) => (c.unit === "USD" ? money(v) : c.unit === "months" ? `${v.toFixed(1)} mo` : `${v.toFixed(1)}%`);
+  const lo = Math.min(c.baseline.p10_worst, c.after.p10_worst);
+  const hi = Math.max(c.baseline.p90_best, c.after.p90_best);
+  const span = hi - lo || 1;
+  const pos = (v: number) => `${((v - lo) / span) * 100}%`;
+  const width = (a: number, b: number) => `${Math.max(1.5, ((b - a) / span) * 100)}%`;
+  const deltaTone = c.direction === "up" ? "text-positive" : c.direction === "down" ? "text-danger" : "text-ink-3";
+  const deltaText = c.unit === "USD" ? `${c.after.median - c.baseline.median >= 0 ? "+" : "−"}${money(Math.abs(c.after.median - c.baseline.median)).replace("−", "")}` : c.delta_summary;
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
+        <span className="font-medium text-ink">{c.metric_name}</span>
+        <span className={`tabular ${deltaTone}`}>{deltaText}</span>
+      </div>
+      <div className="relative mt-2 h-5">
+        <div className="absolute top-1 h-1.5 rounded-full bg-surface-3" style={{ left: pos(c.baseline.p10_worst), width: width(c.baseline.p10_worst, c.baseline.p90_best) }} />
+        <div className="absolute top-1 h-[3px] w-[2px] -translate-x-1/2 bg-ink-3" style={{ left: pos(c.baseline.median) }} />
+        <div
+          className={`absolute top-3 h-1.5 rounded-full ${c.direction === "down" ? "bg-danger" : c.direction === "up" ? "bg-positive" : "bg-accent"}`}
+          style={{ left: pos(c.after.p10_worst), width: width(c.after.p10_worst, c.after.p90_best), opacity: 0.8 }}
+        />
+        <div className="absolute top-2.5 h-2.5 w-[2px] -translate-x-1/2 bg-ink" style={{ left: pos(c.after.median) }} />
+      </div>
+      <div className="tabular flex justify-between text-[11.5px] text-ink-3">
+        <span>{fmt(c.after.p10_worst)}</span>
+        <span className="font-medium text-ink-2">{fmt(c.after.median)}</span>
+        <span>{fmt(c.after.p90_best)}</span>
       </div>
     </div>
   );
@@ -633,14 +410,8 @@ function SimulateContent() {
 
 export default function SimulatePage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen flex items-center justify-center text-xs" style={{ color: "var(--muted)" }}>
-          Loading Simulator...
-        </div>
-      }
-    >
-      <SimulateContent />
+    <Suspense fallback={null}>
+      <SimulateInner />
     </Suspense>
   );
 }

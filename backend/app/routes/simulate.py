@@ -87,14 +87,16 @@ def run_monte_carlo_distribution(
     sim_probs = beta_dist.ppf(np.clip(u[:, 0], 1e-5, 1.0 - 1e-5), alpha, beta_param)
     # Pakistan macro shock adjustment: USD cloud infrastructure (AWS/Vercel/AI APIs) vs local PKR revenue
     # Simulates currency depreciation drag & cost inflation pressure with loc=1.10 and scale=0.12
-    macro_shock = norm_dist.ppf(np.clip(u[:, 1], 1e-5, 1.0 - 1e-5), loc=1.10, scale=0.12)
+    macro_shock = norm_dist.ppf(np.clip(u[:, 1], 1e-5, 1.0 - 1e-5), loc=1.0, scale=0.12)
     growth_shock = norm_dist.ppf(np.clip(u[:, 2], 1e-5, 1.0 - 1e-5), loc=growth_multiplier, scale=0.06)
 
-    sim_revenue = baseline_rev * price_multiplier * market_multiplier * growth_shock * macro_shock
+    # Churn changes compound over the year: +1pt monthly churn trims roughly 6% of 12-month revenue
+    retention_factor = float(np.clip(1.0 - churn_delta * 6.0, 0.4, 1.6))
+    sim_revenue = baseline_rev * price_multiplier * market_multiplier * retention_factor * growth_shock * (2.0 - macro_shock)
     sim_revenue = np.clip(sim_revenue, 1000.0, None)
 
     cost_drag = 1.0 + (fixed_cost_delta_usd / max(5000.0, baseline_rev * 0.3))
-    sim_be = (baseline_be / max(0.5, growth_multiplier * price_multiplier)) * cost_drag * macro_shock
+    sim_be = (baseline_be / max(0.5, growth_multiplier * price_multiplier * retention_factor)) * cost_drag * macro_shock
     sim_be = np.clip(sim_be, 2.0, 36.0)
 
     sim_inv = baseline_inv * (0.6 * market_multiplier + 0.4 * (sim_probs / max(0.01, baseline_prob)))

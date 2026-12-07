@@ -3,8 +3,12 @@ import os
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional, Dict
 
+_BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=[".env", "backend/.env"], extra="ignore")
+    # backend/.env is found regardless of the directory the server is started from
+    model_config = SettingsConfigDict(env_file=[".env", "backend/.env", os.path.join(_BACKEND_DIR, ".env")], extra="ignore")
 
     SUPABASE_URL: str = ""
     SUPABASE_KEY: Optional[str] = None

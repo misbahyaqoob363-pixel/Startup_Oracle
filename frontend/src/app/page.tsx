@@ -1,503 +1,454 @@
-// File: frontend/src/app/page.tsx
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { api, ApiError, getServerStatus, type ServerStatus } from "@/lib/api";
+import { cacheReport, fetchReports, reportId } from "@/lib/reports";
+import { relativeDate, scoreOf, verdictOf } from "@/lib/format";
+import { Badge, Field, Icon, Notice, ScoreChip } from "@/components/ui";
+import { AnimatePresence, motion } from "motion/react";
+import { Reveal, Stagger, StaggerItem } from "@/components/motion";
+import AnalysisLoader from "@/components/AnalysisLoader";
+import type { IdeaAnalysisReport } from "@/types";
 
-export default function Home() {
+const INDUSTRIES = [
+  { value: "", label: "Detect automatically" },
+  { value: "Technology", label: "Technology & Software" },
+  { value: "Food & Consumer Services", label: "Food & Consumer Services" },
+  { value: "Fintech & Finance", label: "Fintech & Finance" },
+  { value: "Health & Medical", label: "Health & Medical" },
+  { value: "Education", label: "Education" },
+  { value: "E-commerce & Retail", label: "E-commerce & Retail" },
+  { value: "Agriculture", label: "Agriculture" },
+  { value: "Logistics & Transport", label: "Logistics & Transport" },
+  { value: "Manufacturing & Hardware", label: "Manufacturing & Hardware" },
+  { value: "Media & Entertainment", label: "Media & Entertainment" },
+  { value: "Real Estate", label: "Real Estate" },
+  { value: "Energy & Cleantech", label: "Energy & Cleantech" },
+];
+
+const CITIES = ["Pakistan", "Karachi, Pakistan", "Lahore, Pakistan", "Islamabad, Pakistan", "Rawalpindi, Pakistan", "Faisalabad, Pakistan", "Multan, Pakistan", "Peshawar, Pakistan"];
+
+const PKR_BUDGETS = [
+  { value: "PKR 50,000 - 200,000", label: "PKR 50K – 2 lakh" },
+  { value: "PKR 200,000 - 500,000", label: "PKR 2 – 5 lakh" },
+  { value: "PKR 500,000 - 1,500,000", label: "PKR 5 – 15 lakh" },
+  { value: "PKR 1,500,000 - 5,000,000", label: "PKR 15 – 50 lakh" },
+  { value: "PKR 5,000,000+", label: "PKR 50 lakh +" },
+];
+const USD_BUDGETS = [
+  { value: "$500 - $2,000", label: "$500 – $2,000" },
+  { value: "$2,000 - $10,000", label: "$2,000 – $10,000" },
+  { value: "$10,000 - $50,000", label: "$10,000 – $50,000" },
+  { value: "$50,000+", label: "$50,000 +" },
+];
+
+const EXAMPLES = [
+  {
+    label: "Tiffin subscriptions",
+    idea: "A monthly lunch subscription in Rawalpindi: vetted home cooks prepare fresh meals each morning and we deliver them to offices and university hostels for PKR 6,000 per month, instead of greasy takeaway or canteen food.",
+    location: "Rawalpindi, Pakistan",
+    budget: "PKR 200,000 - 500,000",
+  },
+  {
+    label: "Freelancer invoicing",
+    idea: "A WhatsApp-first invoicing and payment-reminder tool for freelance designers and small agencies in Lahore. It sends invoices, chases late payments automatically and accepts Raast transfers, for PKR 1,500 per month.",
+    location: "Lahore, Pakistan",
+    budget: "PKR 500,000 - 1,500,000",
+  },
+  {
+    label: "Cold-storage marketplace",
+    idea: "A booking marketplace that connects citrus and potato farmers around Sargodha with nearby cold-storage owners who have spare capacity. Farmers book space by the week; we take a 5% commission on each booking.",
+    location: "Pakistan",
+    budget: "PKR 1,500,000 - 5,000,000",
+  },
+  {
+    label: "Clinic queue app",
+    idea: "An appointment and live-queue app for private family clinics in Islamabad. Patients book a token and see their wait time on their phone; clinics pay PKR 4,000 per month and patients use it for free.",
+    location: "Islamabad, Pakistan",
+    budget: "PKR 200,000 - 500,000",
+  },
+];
+
+const CHECKS = [
+  { key: "who", label: "Who it's for", test: /\b(for|students?|shops?|owners?|businesses|farmers?|women|parents|doctors?|clinics?|offices?|families|customers?|merchants?|drivers?|freelancers?|agenc|schools?|restaurants?|retailers?|patients?|teachers?|sellers?)\b/i },
+  { key: "money", label: "How it makes money", test: /(subscription|fee|commission|per (month|order|booking|user)|price|charge|sell|ads?\b|membership|pkr|rs\.?\s?\d|\$\s?\d|margin|plan|pay)/i },
+  { key: "how", label: "How it works", test: /\b(deliver|connect|book|match|app|platform|service|marketplace|send|track|tool|portal|store|shop|website|whatsapp)\w*/i },
+  { key: "edge", label: "Why it's better", test: /\b(instead|unlike|better|cheaper|faster|first|only|without|verified|trusted|automatic|easier|save)\w*/i },
+];
+
+const DELIVERABLES = [
+  { icon: "target", title: "Feasibility report", text: "A traceable 0–100 score, verdict, risks and comparables.", href: "/reports", grad: "from-[#0a84ff] to-[#5e5ce6]" },
+  { icon: "sliders", title: "Financial model", text: "Live assumptions, 24-month P&L and cash, scenarios.", href: "/reports", grad: "from-[#5e5ce6] to-[#bf5af2]" },
+  { icon: "presentation", title: "Pitch deck", text: "13 investor-format slides. Present, PDF or PowerPoint.", href: "/reports", grad: "from-[#bf5af2] to-[#ff375f]" },
+  { icon: "grid", title: "Business plan", text: "Lean canvas, one-pager and a 90-day launch kit.", href: "/reports", grad: "from-[#ff375f] to-[#ff9f0a]" },
+  { icon: "flask", title: "Decision lab", text: "Monte Carlo what-ifs on price, spend and churn.", href: "/simulate", grad: "from-[#ff9f0a] to-[#ffd60a]" },
+  { icon: "target", title: "Investor matching", text: "Ranks 18+ angels, VCs, funds and lenders against your numbers.", href: "/investor", grad: "from-[#30d158] to-[#0a84ff]" },
+  { icon: "mic", title: "Pitch room", text: "Rehearse with an investor: verdict, questions and terms.", href: "/pitch", grad: "from-[#0a84ff] to-[#30d158]" },
+  { icon: "users", title: "Team builder", text: "Your first four hires, payroll and equity split.", href: "/team", grad: "from-[#64d2ff] to-[#5e5ce6]" },
+  { icon: "scale", title: "Compare ideas", text: "Up to three reports side by side, winner per measure.", href: "/compare", grad: "from-[#5e5ce6] to-[#64d2ff]" },
+  { icon: "link", title: "Share & list", text: "Read-only links, and listing in investor deal flow at 75+.", href: "/reports", grad: "from-[#ff9f0a] to-[#ff375f]" },
+];
+
+export default function NewAnalysisPage() {
   const router = useRouter();
-  const { user, role, isLoading: isAuthLoading, logoutUser } = useAuth();
+  const { user, role } = useAuth();
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Form State
   const [idea, setIdea] = useState("");
-  const [showDetails, setShowDetails] = useState(false);
-  const [locationSelection, setLocationSelection] = useState("Pakistan");
+  const [locationChoice, setLocationChoice] = useState("Pakistan");
   const [customLocation, setCustomLocation] = useState("");
-  const [budgetSelection, setBudgetSelection] = useState("");
+  const [budgetChoice, setBudgetChoice] = useState("");
   const [customBudget, setCustomBudget] = useState("");
   const [industry, setIndustry] = useState("");
   const [targetMarket, setTargetMarket] = useState("");
+  const [liveResearch, setLiveResearch] = useState(true);
 
-  // Loading & Progress State
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [scanStepIndex, setScanStepIndex] = useState(0);
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<IdeaAnalysisReport | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<ServerStatus | null>(null);
+  const [statusError, setStatusError] = useState(false);
+  const [recent, setRecent] = useState<IdeaAnalysisReport[] | null>(null);
 
-  const STAGES = [
-    "Retrieving similar startups & benchmarks",
-    "Gathering live market evidence & unit economics",
-    "Running 1,000 Monte Carlo simulations",
-    "Synthesizing structured feasibility report",
-    "Finalizing actionable recommendations"
-  ];
-
-  const trimmedLength = idea.trim().length;
-  const isFormValid = trimmedLength >= 20 && trimmedLength <= 2000;
-  
-  const resolvedLocation = locationSelection === "custom" 
-    ? (customLocation.trim() || "Pakistan") 
-    : locationSelection;
-
-  const isPakistan = resolvedLocation.toLowerCase().includes("pak");
-
+  // Investors and talent land on their own home
   useEffect(() => {
-    setIsAnalyzing(false);
-    setScanStepIndex(0);
+    if (role === "investor") router.replace("/investor");
+    else if (role === "team") router.replace("/team");
+  }, [role, router]);
 
-    if (!isAuthLoading) {
-      if (!user) {
-        router.push("/login");
-        return;
-      }
-      if (!role) {
-        router.push("/role-select");
-        return;
-      }
-      if (role === "investor") {
-        router.push("/investor");
-        return;
-      }
-      if (role === "team") {
-        router.push("/team");
-        return;
-      }
-    }
-  }, [user, role, isAuthLoading, router]);
-
-  // Animated scanning interval while analyzing
+  // "Edit & re-run" from a report pre-fills the form
   useEffect(() => {
-    let interval: NodeJS.Timeout;
-    if (isAnalyzing) {
-      interval = setInterval(() => {
-        setScanStepIndex((prev) => (prev < STAGES.length - 1 ? prev + 1 : prev));
-      }, 4000);
-    }
-    return () => clearInterval(interval);
-  }, [isAnalyzing, STAGES.length]);
-
-  const handleRunAnalysis = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!isFormValid || isAnalyzing) return;
-
-    setIsAnalyzing(true);
-    setScanStepIndex(0);
-
-    const payload = {
-      idea: idea.trim(),
-      idea_text: idea.trim(),
-      location: resolvedLocation,
-      target_location: resolvedLocation,
-      budget: budgetSelection === "custom" ? customBudget.trim() : budgetSelection,
-      budget_range: budgetSelection === "custom" ? customBudget.trim() : budgetSelection,
-      industry: industry || undefined,
-      target_market: targetMarket.trim() || undefined,
-      user_email: user?.email || undefined
-    };
-
     try {
-      const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
-      const response = await fetch(`${API_BASE}/predict/analyze`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+      const raw = localStorage.getItem("so_draft");
+      if (!raw) return;
+      localStorage.removeItem("so_draft");
+      const d = JSON.parse(raw);
+      if (d.idea) setIdea(String(d.idea));
+      if (d.location) {
+        if (CITIES.includes(d.location) || d.location === "United States") setLocationChoice(d.location);
+        else {
+          setLocationChoice("custom");
+          setCustomLocation(d.location);
+        }
+      }
+      if (d.budget_range) {
+        const known = [...PKR_BUDGETS, ...USD_BUDGETS].some((b) => b.value === d.budget_range);
+        setBudgetChoice(known ? d.budget_range : "custom");
+        if (!known) setCustomBudget(d.budget_range);
+      }
+      if (d.industry && !d.industry_detected) setIndustry(d.industry);
+      if (d.target_market) setTargetMarket(d.target_market);
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    getServerStatus(ctrl.signal)
+      .then(setStatus)
+      .catch((e) => e?.name !== "AbortError" && setStatusError(true));
+    return () => ctrl.abort();
+  }, []);
+
+  useEffect(() => {
+    if (user?.email) fetchReports(user.email).then((r) => setRecent(r.slice(0, 5)));
+  }, [user?.email]);
+
+  const finishRun = useCallback(() => {
+    if (result) router.push(`/analysis?id=${encodeURIComponent(reportId(result))}`);
+  }, [result, router]);
+
+  const location = locationChoice === "custom" ? customLocation.trim() || "Pakistan" : locationChoice;
+  const isPakistan = /pak|karachi|lahore|islamabad|rawalpindi|faisalabad|multan|peshawar|quetta/i.test(location);
+  const budget = budgetChoice === "custom" ? customBudget.trim() : budgetChoice;
+  const length = idea.trim().length;
+  const checks = useMemo(() => CHECKS.map((c) => ({ ...c, ok: c.test.test(idea) })), [idea]);
+  const quality = checks.filter((c) => c.ok).length + (length >= 140 ? 1 : 0);
+  const canSubmit = length >= 20 && length <= 2000 && !running;
+
+  const applyExample = (ex: (typeof EXAMPLES)[number]) => {
+    setIdea(ex.idea);
+    setLocationChoice(CITIES.includes(ex.location) ? ex.location : "custom");
+    if (!CITIES.includes(ex.location)) setCustomLocation(ex.location);
+    setBudgetChoice(ex.budget);
+    setError(null);
+    textareaRef.current?.focus();
+  };
+
+  const submit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!canSubmit) {
+      if (length < 20) setError("Describe your idea in at least 20 characters so the analysis has something to work with.");
+      return;
+    }
+    setError(null);
+    setRunning(true);
+    setResult(null);
+    try {
+      const report = await api<IdeaAnalysisReport>("/predict/analyze", {
+        body: {
+          idea: idea.trim(),
+          location,
+          budget_range: budget || undefined,
+          industry: industry || undefined,
+          target_market: targetMarket.trim() || undefined,
+          use_live_research: liveResearch,
+          user_email: user?.email,
+        },
       });
-
-      if (!response.ok) {
-        throw new Error(`Server returned status ${response.status}`);
-      }
-
-      const data = await response.json();
-      if (user?.email) {
-        const email = user.email.toLowerCase();
-        localStorage.setItem(`oracle_report_${email}`, JSON.stringify(data));
-        localStorage.setItem("latest_oracle_report_user", email);
-
-        // Auto-save generated report to user's saved list in localStorage & backend saved_reports table
-        try {
-          const listKey = `oracle_saved_reports_${email}`;
-          const currentList = JSON.parse(localStorage.getItem(listKey) || "[]");
-          const filtered = currentList.filter((r: { name?: string }) => r?.name !== data.name);
-          filtered.unshift(data);
-          localStorage.setItem(listKey, JSON.stringify(filtered));
-
-          // Post to backend saved_reports endpoint
-          fetch(`${API_BASE}/predict/save-report`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email: email, report: data }),
-          }).catch(() => {});
-        } catch {}
-      }
-      localStorage.setItem("latest_oracle_report", JSON.stringify(data));
-      router.push("/analysis");
-    } catch {
-      // Fallback structured mock report if backend is unreachable
-      const fallbackReport = {
-        name: "Venture Analysis Report",
-        tagline: "Comprehensive Market Feasibility & Unit Economics Overview",
-        target_location: resolvedLocation,
-        detected_sector: industry || "Technology & Services",
-        feasibility_score: 0.72,
-        metrics: {
-          feasibility_score: 0.72,
-          survival_rate_p0: "74%",
-          revenue_12m_p50: isPakistan ? "PKR 2,450,000" : "$48,000",
-          breakeven_months: "11 months"
-        },
-        outline: {
-          problem: "Customers lack an integrated, trustworthy solution with transparent real-time pricing and verified providers.",
-          target_customer: targetMarket || "Urban professionals and modern SMB operators",
-          solution: idea.trim().substring(0, 180) + "...",
-          revenue_model: "Direct transaction fee + recurring monthly subscriptions for value-added analytics."
-        },
-        competitors: [
-          { name: "Direct incumbent peers", overlap: "High", advantage: "Established brand footprint" },
-          { name: "Fragmented offline alternatives", overlap: "Medium", advantage: "Zero digital lock-in" }
-        ],
-        actionable_recommendations: [
-          "Validate core retention with a curated 50-customer pilot before broader launch",
-          "Refine service delivery based on direct NPS feedback within 30 days",
-          "Scale referral programs and targeted performance marketing channels"
-        ],
-        failure_modes: [
-          "Premature expansion before solidifying core repeat usage retention",
-          "Underestimating customer acquisition costs across competitive channels"
-        ]
-      };
-      if (user?.email) {
-        const email = user.email.toLowerCase();
-        localStorage.setItem(`oracle_report_${email}`, JSON.stringify(fallbackReport));
-        localStorage.setItem("latest_oracle_report_user", email);
-
-        try {
-          const listKey = `oracle_saved_reports_${email}`;
-          const currentList = JSON.parse(localStorage.getItem(listKey) || "[]");
-          const filtered = currentList.filter((r: { name?: string }) => r?.name !== fallbackReport.name);
-          filtered.unshift(fallbackReport);
-          localStorage.setItem(listKey, JSON.stringify(filtered));
-        } catch {}
-      }
-      localStorage.setItem("latest_oracle_report", JSON.stringify(fallbackReport));
-      router.push("/analysis");
+      if (user?.email) cacheReport(user.email, report);
+      // The loader plays its full sequence, then calls finishRun()
+      setResult(report);
+    } catch (err) {
+      setRunning(false);
+      setError(err instanceof ApiError ? err.message : "The analysis failed. Please try again.");
     }
   };
 
+  if (running) {
+    return (
+      <AnalysisLoader
+        idea={idea}
+        location={location}
+        budget={budget}
+        industry={industry}
+        liveResearch={liveResearch}
+        done={!!result}
+        onFinished={finishRun}
+      />
+    );
+  }
+
   return (
-    <div className="min-h-screen flex flex-col font-sans w-full" style={{ color: "var(--text)" }}>
-      {/* Main Content Area */}
-      {isAnalyzing ? (
-        <main className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 font-sans">
-          <div
-            className="w-full max-w-md glass-panel rounded-3xl p-8 sm:p-10 shadow-2xl space-y-6 text-center rise"
-            style={{ borderColor: "var(--border)" }}
-          >
-            {/* Loading Radar */}
-            <div className="relative w-28 h-28 mx-auto flex items-center justify-center">
-              <div
-                className="absolute inset-0 rounded-full animate-ping opacity-30"
-                style={{ border: "1px solid var(--accent-2)" }}
-              />
-              <div
-                className="absolute inset-2 rounded-full opacity-40"
-                style={{ border: "1px solid var(--border)" }}
-              />
-              <div
-                className="absolute inset-4 rounded-full animate-spin"
-                style={{ border: "2px dashed var(--accent)" }}
-              />
-              <div
-                className="w-5 h-5 rounded-full shadow-lg"
-                style={{ background: "var(--accent)" }}
-              />
-            </div>
+    <main className="page relative py-10 lg:py-14">
+      <div className="aurora pointer-events-none absolute -top-24 left-1/2 -z-10 h-[420px] w-[820px] -translate-x-1/2 rounded-full opacity-50 blur-3xl" aria-hidden="true" />
+      <motion.div
+        initial={{ opacity: 0, y: 14, filter: "blur(6px)" }}
+        animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+        transition={{ duration: 0.8, ease: [0.2, 0.8, 0.2, 1] }}
+        className="mx-auto mb-10 max-w-3xl text-center"
+      >
+        <div className="mx-auto mb-5 inline-flex items-center gap-2 rounded-full border border-line bg-surface/70 px-3 py-1 text-[12px] text-ink-2 backdrop-blur">
+          <span className="h-1.5 w-1.5 rounded-full bg-positive" /> Report · Model · Pitch deck · Business plan
+        </div>
+        <h1 className="font-display text-[40px] leading-[1.05] text-ink sm:text-[60px]">
+          From idea to <span className="text-gradient">investor-ready.</span>
+        </h1>
+        <p className="mx-auto mt-5 max-w-xl text-[16px] leading-relaxed text-ink-2">
+          Describe your startup in plain words. Get a feasibility verdict you can trace, a live financial model, a
+          13-slide pitch deck and a launch plan in one go.
+        </p>
+      </motion.div>
 
-            <div className="space-y-1">
-              <div
-                className="text-[11px] tracking-widest uppercase px-3 py-1 rounded-full inline-block mb-1 glass-pill font-mono font-bold"
-                style={{ color: "var(--accent-text)", background: "var(--accent-soft)" }}
-              >
-                AI REASONING & MONTE CARLO ACTIVE
-              </div>
-              <h2 className="text-xl font-extrabold tracking-tight" style={{ color: "var(--text)" }}>
-                Analyzing Your Venture
-              </h2>
-              <p className="text-xs" style={{ color: "var(--muted)" }}>
-                Evaluating unit economics & probability across 1,000 scenarios
-              </p>
-            </div>
-
-            {/* Step list with check marks */}
-            <div
-              className="glass-panel rounded-2xl p-4 text-left space-y-3"
-              style={{ background: "var(--surface)", borderColor: "var(--border)" }}
-            >
-              <div className="flex items-center justify-between text-[11px] font-mono" style={{ color: "var(--muted)" }}>
-                <span>Pipeline Progress</span>
-                <span className="font-bold" style={{ color: "var(--accent-text)" }}>
-                  {Math.min(100, (scanStepIndex + 1) * 20)}%
-                </span>
-              </div>
-              <div
-                className="w-full h-1.5 rounded-full overflow-hidden"
-                style={{ background: "var(--border)" }}
-              >
-                <div
-                  className="h-full transition-all duration-700 rounded-full"
-                  style={{
-                    width: `${Math.min(100, (scanStepIndex + 1) * 20)}%`,
-                    background: "linear-gradient(90deg, var(--btn-from), var(--btn-to))",
-                  }}
-                />
-              </div>
-
-              <div className="space-y-2 pt-2">
-                {STAGES.map((step, idx) => {
-                  const isDone = idx < scanStepIndex;
-                  const isCurrent = idx === scanStepIndex;
-                  return (
-                    <div
-                      key={idx}
-                      className="flex items-center gap-2.5 text-xs transition-opacity duration-300"
-                      style={{
-                        color: isCurrent ? "var(--text)" : isDone ? "var(--accent)" : "var(--muted)",
-                        opacity: isCurrent || isDone ? 1 : 0.45,
-                        fontWeight: isCurrent ? 600 : 400,
-                      }}
-                    >
-                      <span className="shrink-0 text-sm">
-                        {isDone ? "✓" : isCurrent ? "●" : "○"}
-                      </span>
-                      <span className="truncate">{step}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </main>
-      ) : (
-        <main className="max-w-3xl mx-auto w-full px-4 sm:px-8 py-8 sm:py-14 space-y-6 sm:space-y-8 flex-1 flex flex-col justify-center items-center">
-          {/* Hero Heading */}
-          <div className="space-y-3 text-center flex flex-col items-center rise">
-            <div
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full glass-pill text-xs font-mono uppercase tracking-wider mb-1 font-semibold"
-              style={{ color: "var(--accent-text)", background: "var(--accent-soft)", borderColor: "var(--border)" }}
-            >
-              <span className="w-2 h-2 rounded-full animate-pulse" style={{ background: "var(--accent)" }} />
-              <span>Grounded in 1,000+ Real Startup Benchmarks</span>
-            </div>
-            <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-tight" style={{ color: "var(--text)" }}>
-              AI Decision <span className="shimmer-text">Simulator</span>
-            </h1>
-            <p className="text-xs sm:text-sm max-w-xl leading-relaxed mx-auto" style={{ color: "var(--muted)" }}>
-              Describe your idea in plain words. Get a feasibility score, 1,000 Monte Carlo outcome scenarios, and competitor benchmarks in under 60 seconds.
-            </p>
-          </div>
-
-          {/* Form Card */}
-          <form
-            onSubmit={handleRunAnalysis}
-            autoComplete="off"
-            className="w-full glass-panel rounded-3xl p-5 sm:p-8 space-y-5 shadow-xl relative rise rise-delay-1"
-          >
-            <div>
-              <div className="flex justify-between items-center mb-2 px-1">
-                <label className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: "var(--text)" }}>
-                  <span>💡</span> Your Business Concept <span style={{ color: "var(--accent)" }}>*</span>
-                </label>
-                <span
-                  className="text-[11px] font-mono font-medium"
-                  style={{ color: trimmedLength >= 20 ? "var(--accent-text)" : "var(--warning)" }}
-                >
-                  {trimmedLength}/2000 {trimmedLength < 20 && "(min 20)"}
-                </span>
-              </div>
-
-              <textarea
-                rows={5}
-                value={idea}
-                onChange={(e) => setIdea(e.target.value)}
-                maxLength={2000}
-                placeholder="Example: An online platform in Pakistan connecting home chefs with office workers for fresh, healthy daily lunch subscriptions..."
-                className="w-full glass-input rounded-2xl p-4 text-sm resize-none transition leading-relaxed"
-                required
-              />
-
-              <div className="flex justify-between items-center mt-2 px-1">
-                <button
-                  type="button"
-                  onClick={() => setShowDetails(!showDetails)}
-                  className="text-xs font-semibold transition flex items-center gap-1 cursor-pointer hover:underline"
-                  style={{ color: "var(--accent-2)" }}
-                >
-                  <span>{showDetails ? "▼" : "▶"}</span>
-                  <span>{showDetails ? "Hide options" : "Customize location, budget & sector (optional)"}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Collapsible Options Grid */}
-            {showDetails && (
-              <div
-                className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t animate-in fade-in duration-300"
-                style={{ borderColor: "var(--border)" }}
-              >
-                {/* 1. Target Location */}
-                <div>
-                  <label className="block text-xs uppercase font-semibold mb-1.5" style={{ color: "var(--muted)" }}>
-                    Target Location
-                  </label>
-                  <select
-                    value={locationSelection}
-                    onChange={(e) => {
-                      setLocationSelection(e.target.value);
-                      setBudgetSelection("");
-                      setCustomBudget("");
-                    }}
-                    style={{ background: "var(--surface)", color: "var(--text)" }}
-                    className="w-full glass-input rounded-xl px-3.5 py-2.5 text-xs outline-none cursor-pointer"
-                  >
-                    <option value="Pakistan" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>Pakistan</option>
-                    <option value="US" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>United States (US)</option>
-                    <option value="custom" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>Other Country...</option>
-                  </select>
-
-                  {locationSelection === "custom" && (
-                    <input
-                      type="text"
-                      maxLength={100}
-                      value={customLocation}
-                      onChange={(e) => setCustomLocation(e.target.value)}
-                      placeholder="e.g. UAE, UK, Saudi Arabia"
-                      className="mt-2 w-full glass-input rounded-xl px-3.5 py-2 text-xs outline-none"
-                      autoFocus
-                    />
-                  )}
-                </div>
-
-                {/* 2. Budget Range */}
-                <div>
-                  <label className="block text-xs uppercase font-semibold mb-1.5" style={{ color: "var(--muted)" }}>
-                    Budget ({isPakistan ? "PKR" : "USD"})
-                  </label>
-                  <select
-                    value={budgetSelection}
-                    onChange={(e) => setBudgetSelection(e.target.value)}
-                    style={{ background: "var(--surface)", color: "var(--text)" }}
-                    className="w-full glass-input rounded-xl px-3.5 py-2.5 text-xs outline-none cursor-pointer"
-                  >
-                    <option value="" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>Select range...</option>
-                    {isPakistan ? (
-                      <>
-                        <option value="PKR 50,000 - 200,000" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>PKR 50K - 2 Lakh</option>
-                        <option value="PKR 200,000 - 500,000" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>PKR 2 Lakh - 5 Lakh</option>
-                        <option value="PKR 500,000 - 1,500,000" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>PKR 5 Lakh - 15 Lakh</option>
-                        <option value="PKR 1,500,000 - 5,000,000" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>PKR 15 Lakh - 50 Lakh</option>
-                        <option value="PKR 5,000,000+" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>PKR 50 Lakh+</option>
-                        <option value="custom" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>Custom amount...</option>
-                      </>
-                    ) : (
-                      <>
-                        <option value="$500 - $2,000" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>$500 - $2,000</option>
-                        <option value="$2,000 - $10,000" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>$2,000 - $10,000</option>
-                        <option value="$10,000 - $50,000" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>$10,000 - $50,000</option>
-                        <option value="$50,000+" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>$50,000+</option>
-                        <option value="custom" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>Custom amount...</option>
-                      </>
-                    )}
-                  </select>
-
-                  {budgetSelection === "custom" && (
-                    <input
-                      type="text"
-                      value={customBudget}
-                      onChange={(e) => setCustomBudget(e.target.value)}
-                      placeholder={isPakistan ? "e.g. 75,000 or 3 Lakh" : "e.g. 1,500 or 8,000"}
-                      className="mt-2 w-full glass-input rounded-xl px-3.5 py-2 text-xs outline-none"
-                      autoFocus
-                    />
-                  )}
-                </div>
-
-                {/* 3. Industry */}
-                <div>
-                  <label className="block text-xs uppercase font-semibold mb-1.5" style={{ color: "var(--muted)" }}>
-                    Industry Sector
-                  </label>
-                  <select
-                    value={industry}
-                    onChange={(e) => setIndustry(e.target.value)}
-                    style={{ background: "var(--surface)", color: "var(--text)" }}
-                    className="w-full glass-input rounded-xl px-3.5 py-2.5 text-xs outline-none cursor-pointer"
-                  >
-                    <option value="" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>Auto-Detect</option>
-                    <option value="Technology" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>Technology & Software</option>
-                    <option value="Food & Consumer Services" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>Food & Consumer Services</option>
-                    <option value="Fintech & Finance" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>Fintech & Finance</option>
-                    <option value="Health & Medical" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>Health & Medical</option>
-                    <option value="Education" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>Education & EdTech</option>
-                    <option value="E-commerce & Retail" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>E-commerce & Retail</option>
-                    <option value="Agriculture" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>Agriculture & AgriTech</option>
-                    <option value="Logistics & Transport" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>Logistics & Transport</option>
-                    <option value="Real Estate" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>Real Estate & PropTech</option>
-                    <option value="Energy & Cleantech" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>Energy & Cleantech</option>
-                    <option value="Other" style={{ background: "var(--surface-solid)", color: "var(--text)" }}>Other</option>
-                  </select>
-                </div>
-
-                {/* 4. Target Market */}
-                <div>
-                  <label className="block text-xs uppercase font-semibold mb-1.5" style={{ color: "var(--muted)" }}>
-                    Target Customer Group
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={200}
-                    value={targetMarket}
-                    onChange={(e) => setTargetMarket(e.target.value)}
-                    placeholder="e.g. Students, Small Business Owners, Doctors"
-                    className="w-full glass-input rounded-xl px-3.5 py-2.5 text-xs outline-none"
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* Submit Button */}
-            <button
-              type="submit"
-              disabled={!isFormValid || isAnalyzing}
-              className="w-full py-4 rounded-2xl font-extrabold text-sm tracking-wide transition-all duration-300 flex items-center justify-center gap-2 gradient-mint-btn cursor-pointer"
-            >
-              <span>⚡</span>
-              <span>Generate Feasibility Analysis</span>
-            </button>
-          </form>
-
-          {/* Quick Features Row */}
-          <div className="grid grid-cols-3 gap-3 text-center w-full rise rise-delay-2">
-            <div className="glass-panel-interactive p-4 rounded-2xl space-y-1">
-              <span className="text-xl">📊</span>
-              <p className="text-[13px] font-bold" style={{ color: "var(--text)" }}>1,000 Scenarios</p>
-              <p className="text-[11px]" style={{ color: "var(--muted)" }}>Monte Carlo Simulation</p>
-            </div>
-            <div className="glass-panel-interactive p-4 rounded-2xl space-y-1">
-              <span className="text-xl">🎯</span>
-              <p className="text-[13px] font-bold" style={{ color: "var(--text)" }}>7 Critical Metrics</p>
-              <p className="text-[11px]" style={{ color: "var(--muted)" }}>Demand & Economics</p>
-            </div>
-            <div className="glass-panel-interactive p-4 rounded-2xl space-y-1">
-              <span className="text-xl">💼</span>
-              <p className="text-[13px] font-bold" style={{ color: "var(--text)" }}>Investor Ready</p>
-              <p className="text-[11px]" style={{ color: "var(--muted)" }}>75%+ Alert Notification</p>
-            </div>
-          </div>
-        </main>
+      {statusError && (
+        <div className="mx-auto mb-5 max-w-3xl">
+          <Notice tone="danger" title="The analysis server isn’t reachable">
+            Start the backend (see the README) or check NEXT_PUBLIC_API_URL. You can still browse saved reports.
+          </Notice>
+        </div>
       )}
 
-      <footer className="text-center py-4 text-[11px] font-mono" style={{ color: "var(--muted)" }}>
-        Startup Oracle System Core · Department of CS & IT · FYP 2026
-      </footer>
-    </div>
+      <motion.form
+        onSubmit={submit}
+        initial={{ opacity: 0, y: 20, scale: 0.985 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.8, delay: 0.1, ease: [0.2, 0.8, 0.2, 1] }}
+        className="material-strong mx-auto max-w-3xl overflow-hidden rounded-[26px] border border-line shadow-pop"
+      >
+        <div className="p-5 sm:p-7">
+          <label htmlFor="idea" className="sr-only">What are you building?</label>
+          <textarea
+            id="idea"
+            ref={textareaRef}
+            value={idea}
+            onChange={(e) => setIdea(e.target.value.slice(0, 2000))}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") submit();
+            }}
+            rows={5}
+            placeholder="What are you building? Who is it for, how does it work, how does it make money?"
+            className="bare-input w-full resize-none bg-transparent text-[18px] font-light leading-relaxed text-ink outline-none placeholder:text-ink-3 sm:text-[20px]"
+          />
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+            {checks.map((c) => (
+              <span key={c.key} className={`flex items-center gap-1.5 text-[12.5px] transition-colors ${c.ok ? "text-positive" : "text-ink-3"}`}>
+                <motion.span animate={{ scale: c.ok ? [1, 1.3, 1] : 1 }} transition={{ duration: 0.35 }}>
+                  <Icon name={c.ok ? "checkCircle" : "dot"} size={14} />
+                </motion.span>
+                {c.label}
+              </span>
+            ))}
+            <span className="ml-auto flex items-center gap-2">
+              <span className="flex gap-0.5">
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <span key={i} className={`h-1 w-4 rounded-full transition-colors duration-500 ${i < quality ? (quality >= 4 ? "bg-positive" : quality >= 2 ? "bg-warning" : "bg-danger") : "bg-surface-3"}`} />
+                ))}
+              </span>
+              <span className={`tabular text-[12px] ${length > 1800 ? "text-warning" : "text-ink-3"}`}>{length}/2000</span>
+            </span>
+          </div>
+
+          <AnimatePresence>
+            {!idea && (
+              <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
+                <div className="mt-5 flex flex-wrap items-center gap-2">
+                  <span className="text-[12.5px] text-ink-3">Try:</span>
+                  {EXAMPLES.map((ex) => (
+                    <button
+                      key={ex.label}
+                      type="button"
+                      onClick={() => applyExample(ex)}
+                      className="rounded-full border border-line bg-surface/60 px-3 py-1 text-[12.5px] text-ink-2 transition-all hover:-translate-y-px hover:border-line-strong hover:text-ink"
+                    >
+                      {ex.label}
+                    </button>
+                  ))}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
+        <div className="grid gap-4 border-t border-line bg-ink/[0.02] p-5 sm:grid-cols-2 sm:p-7 xl:grid-cols-4">
+          <Field label="Location" htmlFor="loc">
+            <select id="loc" className="field" value={locationChoice} onChange={(e) => setLocationChoice(e.target.value)}>
+              {CITIES.map((c) => (
+                <option key={c} value={c}>
+                  {c === "Pakistan" ? "Pakistan (nationwide)" : c.replace(", Pakistan", "")}
+                </option>
+              ))}
+              <option value="United States">United States</option>
+              <option value="custom">Somewhere else…</option>
+            </select>
+            {locationChoice === "custom" && (
+              <input className="field mt-2" value={customLocation} onChange={(e) => setCustomLocation(e.target.value)} placeholder="City, country" maxLength={100} />
+            )}
+          </Field>
+          <Field label="Starting budget" htmlFor="budget">
+            <select id="budget" className="field" value={budgetChoice} onChange={(e) => setBudgetChoice(e.target.value)}>
+              <option value="">Not sure yet</option>
+              {(isPakistan ? PKR_BUDGETS : USD_BUDGETS).map((b) => (
+                <option key={b.value} value={b.value}>
+                  {b.label}
+                </option>
+              ))}
+              <option value="custom">Exact amount…</option>
+            </select>
+            {budgetChoice === "custom" && (
+              <input className="field mt-2" value={customBudget} onChange={(e) => setCustomBudget(e.target.value)} placeholder={isPakistan ? "e.g. PKR 8 lakh" : "e.g. $15,000"} maxLength={60} />
+            )}
+          </Field>
+          <Field label="Industry" htmlFor="industry">
+            <select id="industry" className="field" value={industry} onChange={(e) => setIndustry(e.target.value)}>
+              {INDUSTRIES.map((i) => (
+                <option key={i.value} value={i.value}>
+                  {i.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Target customers" htmlFor="customers" optional>
+            <input id="customers" className="field" value={targetMarket} onChange={(e) => setTargetMarket(e.target.value)} placeholder="e.g. Office workers 22–40" maxLength={200} />
+          </Field>
+        </div>
+
+        <div className="flex flex-col gap-3 border-t border-line p-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+          <label className="flex cursor-pointer items-center gap-2.5 text-[13px] text-ink-2">
+            <input type="checkbox" checked={liveResearch} onChange={(e) => setLiveResearch(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />
+            Live web research
+            {status?.capabilities && !status.capabilities.live_research && <span className="text-ink-3">(not configured)</span>}
+          </label>
+          <div className="flex items-center gap-3">
+            <span className="hidden items-center gap-0.5 text-[12px] text-ink-3 sm:flex"><span className="kbd">⌘</span><span className="kbd">↵</span></span>
+            <motion.button whileTap={{ scale: 0.97 }} type="submit" className="btn btn-primary btn-lg" disabled={length < 20}>
+              Generate company kit <Icon name="arrowRight" size={16} />
+            </motion.button>
+          </div>
+        </div>
+        {error && (
+          <div className="px-5 pb-5 sm:px-7">
+            <Notice tone="danger">{error}</Notice>
+          </div>
+        )}
+      </motion.form>
+
+      {status && status.capabilities && !status.capabilities.llm && (
+        <p className="mx-auto mt-4 max-w-3xl text-center text-[12.5px] text-ink-3">
+          Narrative runs on built-in sector playbooks (no AI key configured). Scores and financials are computed the same way.
+        </p>
+      )}
+
+      <div className="mx-auto mt-14 max-w-6xl">
+        <div className="mb-4 flex items-end justify-between">
+          <h2 className="font-display text-[24px] text-ink">Everything in your kit</h2>
+          <span className="text-[12.5px] text-ink-3">{DELIVERABLES.length} tools, one description</span>
+        </div>
+        <Stagger className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5" gap={0.05}>
+          {DELIVERABLES.map((d) => (
+            <StaggerItem key={d.title}>
+              <Link href={d.href} className="card card-hover group block h-full p-4">
+                <div className={`mb-3 flex h-10 w-10 items-center justify-center rounded-[12px] bg-gradient-to-br ${d.grad} text-white shadow-[0_8px_20px_-8px_rgba(10,132,255,0.6)] transition-transform group-hover:-translate-y-0.5 group-hover:rotate-[-4deg]`}>
+                  <Icon name={d.icon} size={18} />
+                </div>
+                <div className="text-[14px] font-medium text-ink">{d.title}</div>
+                <div className="mt-1 text-[12.5px] leading-relaxed text-ink-3">{d.text}</div>
+              </Link>
+            </StaggerItem>
+          ))}
+        </Stagger>
+      </div>
+
+      <Reveal as="section" className="mx-auto mt-16 max-w-6xl">
+        <div className="mb-4 flex items-end justify-between">
+          <h2 className="font-display text-[24px] text-ink">Recent</h2>
+          {recent && recent.length > 0 && (
+            <Link href="/reports" className="text-[13px] font-medium text-accent-text hover:underline">
+              View all
+            </Link>
+          )}
+        </div>
+        {recent === null ? (
+          <div className="space-y-2">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="skeleton h-14" />
+            ))}
+          </div>
+        ) : recent.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-line-strong px-5 py-10 text-center text-[13.5px] text-ink-3">
+            Your company kits will appear here after your first analysis.
+          </div>
+        ) : (
+          <div className="card divide-y divide-line overflow-hidden">
+            {recent.map((r) => {
+              const s = scoreOf(r);
+              const v = verdictOf(r);
+              const href = `/analysis?id=${encodeURIComponent(reportId(r))}`;
+              return (
+                <div key={reportId(r)} className="group flex items-center gap-4 px-4 py-3 transition-colors hover:bg-ink/[0.025]">
+                  <ScoreChip score={s} />
+                  <Link href={href} className="min-w-0 flex-1">
+                    <div className="truncate text-[14px] font-medium text-ink">{r.name}</div>
+                    <div className="truncate text-[12.5px] text-ink-3">
+                      {r.detected_sector} · {r.target_location} · {relativeDate(r.created_at)}
+                    </div>
+                  </Link>
+                  <Badge tone={v.tone} dot className="hidden sm:inline-flex">
+                    {v.label}
+                  </Badge>
+                  <div className="hidden items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 md:flex">
+                    <Link href={`${href}&tab=model`} className="btn btn-ghost btn-sm" title="Financial model"><Icon name="sliders" size={15} /></Link>
+                    <Link href={`${href}&tab=deck`} className="btn btn-ghost btn-sm" title="Pitch deck"><Icon name="presentation" size={15} /></Link>
+                    <Link href={`${href}&tab=plan`} className="btn btn-ghost btn-sm" title="Business plan"><Icon name="grid" size={15} /></Link>
+                  </div>
+                  <Link href={href}><Icon name="chevronRight" size={16} className="text-ink-3" /></Link>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Reveal>
+    </main>
   );
 }

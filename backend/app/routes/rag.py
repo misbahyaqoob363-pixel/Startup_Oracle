@@ -136,6 +136,7 @@ def load_local_csv_records() -> List[dict]:
                         "category": cat,
                         "status": status,
                         "city": city,
+                        "primary_reason": reason,
                         "rag_narrative": narrative
                     })
         except Exception:

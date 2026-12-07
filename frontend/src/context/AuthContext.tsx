@@ -1,143 +1,136 @@
-// frontend/src/context/AuthContext.tsx
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { api } from "@/lib/api";
 
 export type UserRole = "investor" | "team" | "entrepreneur" | null;
 
-interface UserSession {
+/** Landing page for each role (no role yet → the onboarding wizard). */
+export function homeFor(role: UserRole) {
+  return role === "investor" ? "/investor" : role === "team" ? "/team" : role === "entrepreneur" ? "/" : "/onboarding";
+}
+
+export interface UserSession {
   email: string;
   role: UserRole;
+  token: string;
 }
 
 interface AuthContextType {
   user: UserSession | null;
   role: UserRole;
   isLoading: boolean;
-  loginUser: (email: string, role?: UserRole) => void;
-  setUserRoleState: (role: UserRole) => void;
+  /** Stores a session returned by /auth/login, /auth/signup or /auth/google. */
+  signIn: (session: { email: string; role?: UserRole; token: string }) => void;
+  /** Saves the role on the server, then locally. */
+  setUserRole: (role: Exclude<UserRole, null>) => Promise<void>;
   logoutUser: () => void;
 }
+
+const SESSION_KEY = "so_session";
+const LEGACY_KEYS = ["oracle_user_session", "latest_oracle_report", "latest_oracle_report_user"];
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
   role: null,
   isLoading: true,
-  loginUser: () => {},
-  setUserRoleState: () => {},
+  signIn: () => {},
+  setUserRole: async () => {},
   logoutUser: () => {},
 });
 
+function readSession(): UserSession | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(SESSION_KEY) || "null") as UserSession | null;
+    return s?.email && s?.token ? s : null;
+  } catch {
+    return null;
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserSession | null>(null);
-  const [role, setRole] = useState<UserRole>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
-
-  useEffect(() => {
-    // 1. Check local session storage first
-    const storedUser = localStorage.getItem("oracle_user_session");
-    if (storedUser) {
-      try {
-        const parsed = JSON.parse(storedUser);
-        setUser(parsed);
-        setRole(parsed.role || null);
-      } catch {
-        localStorage.removeItem("oracle_user_session");
-      }
-    }
-
-    // 2. Check Supabase OAuth redirect session (e.g. Google Sign-In)
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user?.email) {
-        const email = session.user.email.toLowerCase();
-        // Check if role is stored
-        const existingRole = (localStorage.getItem(`oracle_role_${email}`) as UserRole) || null;
-        const userObj: UserSession = { email, role: existingRole };
-        setUser(userObj);
-        setRole(existingRole);
-        localStorage.setItem("oracle_user_session", JSON.stringify(userObj));
-
-        // Sync with backend google endpoint
-        fetch(`${API_BASE}/auth/google`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, name: session.user.user_metadata?.full_name || "" })
-        }).catch(() => {});
-      }
-      setIsLoading(false);
-    });
-
-    // 3. Listen to auth state changes from Supabase
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user?.email) {
-        const email = session.user.email.toLowerCase();
-        const existingRole = (localStorage.getItem(`oracle_role_${email}`) as UserRole) || null;
-        const userObj: UserSession = { email, role: existingRole };
-        setUser(userObj);
-        setRole(existingRole);
-        localStorage.setItem("oracle_user_session", JSON.stringify(userObj));
-      }
-    });
-
-    return () => {
-      authListener?.subscription.unsubscribe();
-    };
+  const persist = useCallback((next: UserSession | null) => {
+    setUser(next);
+    if (next) localStorage.setItem(SESSION_KEY, JSON.stringify(next));
+    else localStorage.removeItem(SESSION_KEY);
   }, []);
 
-  const loginUser = (email: string, initialRole?: UserRole) => {
-    const cleanEmail = email.trim().toLowerCase();
-    const resolvedRole = initialRole || (localStorage.getItem(`oracle_role_${cleanEmail}`) as UserRole) || null;
-    const sessionObj: UserSession = { email: cleanEmail, role: resolvedRole };
-    
-    // If switching or logging into a different user account, clear old cached analysis
-    const prevSession = localStorage.getItem("oracle_user_session");
-    if (prevSession) {
-      try {
-        const prev = JSON.parse(prevSession);
-        if (prev?.email && prev.email !== cleanEmail) {
-          localStorage.removeItem("latest_oracle_report");
-        }
-      } catch {}
+  const logoutUser = useCallback(() => {
+    persist(null);
+    supabase?.auth.signOut().catch(() => {});
+    window.location.href = "/login";
+  }, [persist]);
+
+  useEffect(() => {
+    // Sessions from the previous version had no server-verified token: those users sign in again.
+    LEGACY_KEYS.forEach((k) => localStorage.removeItem(k));
+
+    let cancelled = false;
+    const finish = () => !cancelled && setIsLoading(false);
+
+    const stored = readSession();
+    if (stored) {
+      setUser(stored);
+      // Validate in the background; the UI stays responsive offline.
+      api<{ email: string; role: UserRole }>("/auth/me")
+        .then((me) => {
+          if (!cancelled && me.role !== stored.role) persist({ ...stored, role: me.role });
+        })
+        .catch((e) => {
+          if (e?.status === 401 && !cancelled) persist(null);
+        });
+      finish();
+    } else if (supabase) {
+      // Returning from Google OAuth: exchange the Supabase session for an app session.
+      supabase.auth
+        .getSession()
+        .then(async ({ data: { session } }) => {
+          if (!session?.access_token) return;
+          const res = await api<{ email: string; role: UserRole; token: string }>("/auth/google", {
+            body: { email: session.user.email || "", access_token: session.access_token },
+          });
+          if (!cancelled) persist({ email: res.email, role: res.role || null, token: res.token });
+          supabase?.auth.signOut().catch(() => {});
+        })
+        .catch(() => {})
+        .finally(finish);
+    } else {
+      finish();
     }
 
-    setUser(sessionObj);
-    setRole(resolvedRole);
-    localStorage.setItem("oracle_user_session", JSON.stringify(sessionObj));
-  };
+    const onExpired = () => {
+      persist(null);
+      if (!window.location.pathname.startsWith("/login")) window.location.href = "/login?expired=1";
+    };
+    window.addEventListener("so-session-expired", onExpired);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("so-session-expired", onExpired);
+    };
+  }, [persist]);
 
-  const setUserRoleState = (newRole: UserRole) => {
-    setRole(newRole);
-    if (user?.email) {
-      const updated = { ...user, role: newRole };
-      setUser(updated);
-      localStorage.setItem("oracle_user_session", JSON.stringify(updated));
-      if (newRole) {
-        localStorage.setItem(`oracle_role_${user.email}`, newRole);
-      }
-    }
-  };
+  const signIn = useCallback(
+    (s: { email: string; role?: UserRole; token: string }) =>
+      persist({ email: s.email.trim().toLowerCase(), role: s.role || null, token: s.token }),
+    [persist],
+  );
 
-  const logoutUser = async () => {
-    setUser(null);
-    setRole(null);
-    localStorage.removeItem("oracle_user_session");
-    localStorage.removeItem("latest_oracle_report");
-    localStorage.removeItem("latest_oracle_report_user");
-    // Clear Supabase session asynchronously
-    try {
-      await supabase.auth.signOut();
-    } catch {}
-    // Instant hard redirect to login page without lingering session states
-    if (typeof window !== "undefined") {
-      window.location.href = "/login";
-    }
-  };
+  const setUserRole = useCallback(
+    async (role: Exclude<UserRole, null>) => {
+      const current = readSession();
+      if (!current) throw new Error("Not signed in");
+      await api("/auth/role", { body: { email: current.email, role } });
+      persist({ ...current, role });
+    },
+    [persist],
+  );
 
   return (
-    <AuthContext.Provider value={{ user, role, isLoading, loginUser, setUserRoleState, logoutUser }}>
+    <AuthContext.Provider value={{ user, role: user?.role ?? null, isLoading, signIn, setUserRole, logoutUser }}>
       {children}
     </AuthContext.Provider>
   );

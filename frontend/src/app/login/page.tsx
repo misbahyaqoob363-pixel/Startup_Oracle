@@ -1,542 +1,312 @@
-// frontend/src/app/login/page.tsx
 "use client";
 
-import React, { useState, useEffect } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
-import { useAuth, UserRole } from "@/context/AuthContext";
-import ThemeToggle from "@/components/ThemeToggle";
+import React, { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { homeFor, useAuth, type UserRole } from "@/context/AuthContext";
+import { api, ApiError } from "@/lib/api";
+import { googleSignInEnabled, supabase } from "@/lib/supabase";
+import { Field, GoogleMark, Icon, Logo, Notice, Spinner } from "@/components/ui";
+import { motion } from "motion/react";
+import { DemoPicker } from "@/components/demo";
 
-export default function LoginPage() {
+/** Floating product preview: score, cash curve and a deck slide, gently bobbing. */
+function PreviewCards() {
+  const float = (delay: number, y = 8) => ({
+    animate: { y: [0, -y, 0] },
+    transition: { duration: 6, repeat: Infinity, ease: "easeInOut" as const, delay },
+  });
+  return (
+    <div className="relative mt-12 h-[260px] max-w-[560px]">
+      <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.45, duration: 0.8, ease: [0.2, 0.8, 0.2, 1] }} className="absolute left-0 top-6">
+        <motion.div {...float(0)} className="w-[190px] rounded-[20px] border border-white/10 bg-white/[0.06] p-4 backdrop-blur-xl">
+          <div className="text-[11px] uppercase tracking-[0.1em] text-white/50">Feasibility</div>
+          <div className="mt-2 flex items-center gap-3">
+            <svg width="56" height="56" className="-rotate-90">
+              <circle cx="28" cy="28" r="23" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="5" />
+              <motion.circle cx="28" cy="28" r="23" fill="none" stroke="#30d158" strokeWidth="5" strokeLinecap="round" strokeDasharray={144.5}
+                initial={{ strokeDashoffset: 144.5 }} animate={{ strokeDashoffset: 144.5 * 0.22 }} transition={{ delay: 0.9, duration: 1.4, ease: [0.2, 0.8, 0.2, 1] }} />
+            </svg>
+            <div>
+              <div className="text-[30px] font-extralight leading-none">78</div>
+              <div className="mt-1 text-[11px] text-[#30d158]">Worth pursuing</div>
+            </div>
+          </div>
+        </motion.div>
+      </motion.div>
+      <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6, duration: 0.8, ease: [0.2, 0.8, 0.2, 1] }} className="absolute left-[150px] top-[120px]">
+        <motion.div {...float(1.2, 10)} className="w-[230px] rounded-[20px] border border-white/10 bg-white/[0.06] p-4 backdrop-blur-xl">
+          <div className="flex items-baseline justify-between text-[11px] text-white/50"><span className="uppercase tracking-[0.1em]">Cash, 24 mo</span><span>Break-even M7</span></div>
+          <svg viewBox="0 0 200 60" className="mt-2 h-[60px] w-full">
+            <defs>
+              <linearGradient id="lg-cash" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#0a84ff" stopOpacity="0.45" /><stop offset="100%" stopColor="#0a84ff" stopOpacity="0" /></linearGradient>
+            </defs>
+            <motion.path d="M0,30 C30,46 50,52 70,48 S120,26 150,16 S190,6 200,4" fill="none" stroke="#0a84ff" strokeWidth="2"
+              initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ delay: 1, duration: 1.6, ease: [0.2, 0.8, 0.2, 1] }} />
+            <path d="M0,30 C30,46 50,52 70,48 S120,26 150,16 S190,6 200,4 L200,60 L0,60 Z" fill="url(#lg-cash)" opacity="0.8" />
+          </svg>
+        </motion.div>
+      </motion.div>
+      <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.75, duration: 0.8, ease: [0.2, 0.8, 0.2, 1] }} className="absolute right-0 top-0">
+        <motion.div {...float(2.4, 7)} className="w-[220px] overflow-hidden rounded-[16px] border border-white/10 bg-gradient-to-br from-[#141a2b] to-[#0a0c12] p-4 shadow-2xl">
+          <div className="text-[9px] uppercase tracking-[0.14em] text-[#4f8cff]">The ask</div>
+          <div className="mt-1 text-[22px] font-extralight tracking-tight">Raising PKR 4.5M</div>
+          <div className="mt-3 flex h-1.5 gap-0.5 overflow-hidden rounded-full">
+            <span className="w-[35%] bg-[#4f8cff]" /><span className="w-[35%] bg-[#8b5cf6]" /><span className="w-[20%] bg-[#4f8cff]/60" /><span className="w-[10%] bg-white/20" />
+          </div>
+          <div className="mt-3 text-[9px] text-white/40">13 / 13 · Pitch deck</div>
+        </motion.div>
+      </motion.div>
+    </div>
+  );
+}
+
+type Mode = "signin" | "signup" | "forgot";
+
+function LoginInner() {
   const router = useRouter();
-  const { user, loginUser } = useAuth();
-
-  // Mode: "login" | "register" | "forgot"
-  const [authMode, setAuthMode] = useState<"login" | "register" | "forgot">("login");
-
-  // Form Fields (Always initialized strictly empty)
+  const params = useSearchParams();
+  const { user, isLoading, signIn } = useAuth();
+  const [mode, setMode] = useState<Mode>(params.get("mode") === "signup" ? "signup" : "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-
-  // Clear inputs on mount & whenever authMode changes
-  useEffect(() => {
-    setEmail("");
-    setPassword("");
-    setSecurityCode("");
-    setNewPassword("");
-    setCodeSent(false);
-    setErrorMessage(null);
-    setInfoMessage(null);
-  }, [authMode]);
-
-  // Forgot Password Fields
-  const [securityCode, setSecurityCode] = useState("");
-  const [newPassword, setNewPassword] = useState("");
+  const [showPw, setShowPw] = useState(false);
+  const [code, setCode] = useState("");
   const [codeSent, setCodeSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(params.get("expired") ? "Your session expired. Sign in again to continue." : null);
 
-  // Status & Feedback
-  const [isLoading, setIsLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [infoMessage, setInfoMessage] = useState<string | null>(null);
-
-  const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
-
-  // Redirect if already logged in and role is assigned
   useEffect(() => {
-    if (user?.email) {
-      if (!user.role) {
-        router.push("/role-select");
-      } else if (user.role === "investor") {
-        router.push("/investor");
-      } else if (user.role === "team") {
-        router.push("/team");
-      } else {
-        router.push("/");
-      }
-    }
-  }, [user, router]);
+    if (!isLoading && user) router.replace(homeFor(user.role));
+  }, [isLoading, user, router]);
 
-  // Handle Email/Password Login or Register
-  const handleSubmit = async (e: React.FormEvent) => {
+  const switchMode = (m: Mode) => {
+    setMode(m);
+    setError(null);
+    setInfo(null);
+    setCodeSent(false);
+    setCode("");
+    setPassword("");
+  };
+
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const pwValid = password.length >= 8;
+
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMessage(null);
-    setInfoMessage(null);
-
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes("@") || !cleanEmail.includes(".")) {
-      setErrorMessage("Please enter a valid email address.");
-      return;
-    }
-
-    if (password.length < 6) {
-      setErrorMessage("Password must be at least 6 characters.");
-      return;
-    }
-
-    setIsLoading(true);
-
+    setError(null);
+    if (!emailValid) return setError("Enter a valid email address.");
+    setBusy(true);
     try {
-      if (authMode === "register") {
-        const { data, error } = await supabase.auth.signUp({
-          email: cleanEmail,
-          password: password,
-        });
-
-        if (error) throw error;
-
-        if (data.session) {
-          loginUser(data.session.user.email!, "entrepreneur");
-          router.push("/role-select");
+      if (mode === "forgot") {
+        if (!codeSent) {
+          const res = await api<{ message: string }>("/auth/forgot-password", { body: { email: email.trim() } });
+          setCodeSent(true);
+          setInfo(res.message);
         } else {
-          setInfoMessage(
-            "Account created! You can now log in immediately with your credentials."
-          );
-          setAuthMode("login");
+          if (!/^\d{6}$/.test(code.trim())) throw new ApiError("Enter the 6-digit code.", 400);
+          if (!pwValid) throw new ApiError("Choose a password with at least 8 characters.", 400);
+          const res = await api<{ message: string }>("/auth/forgot-password", {
+            body: { email: email.trim(), reset_code: code.trim(), new_password: password },
+          });
+          switchMode("signin");
+          setInfo(res.message);
         }
-      } else {
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email: cleanEmail,
-          password: password,
-        });
-
-        if (error) {
-          const res = await fetch(`${API_BASE}/auth/login`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email: cleanEmail, password: password }),
-          }).catch(() => null);
-
-          if (res && res.ok) {
-            const backendUser = await res.json();
-            const userRole = backendUser.role || (localStorage.getItem(`oracle_role_${cleanEmail}`) as UserRole);
-            loginUser(backendUser.email, userRole);
-            if (!userRole) {
-              router.push("/role-select");
-            } else if (userRole === "investor") {
-              router.push("/investor");
-            } else if (userRole === "team") {
-              router.push("/team");
-            } else {
-              router.push("/");
-            }
-            return;
-          }
-
-          throw error;
-        }
-
-        if (data.user?.email) {
-          try {
-            const roleRes = await fetch(`${API_BASE}/auth/user-role?email=${encodeURIComponent(data.user.email)}`);
-            if (roleRes.ok) {
-              const roleData = await roleRes.json();
-              const determinedRole = roleData.role || (localStorage.getItem(`oracle_role_${data.user.email.toLowerCase()}`) as UserRole);
-              loginUser(data.user.email, determinedRole);
-              if (!determinedRole) {
-                router.push("/role-select");
-              } else if (determinedRole === "investor") {
-                router.push("/investor");
-              } else if (determinedRole === "team") {
-                router.push("/team");
-              } else {
-                router.push("/");
-              }
-              return;
-            }
-          } catch {}
-
-          const localRole = (localStorage.getItem(`oracle_role_${data.user.email.toLowerCase()}`) as UserRole) || null;
-          loginUser(data.user.email, localRole);
-          if (!localRole) {
-            router.push("/role-select");
-          } else if (localRole === "investor") {
-            router.push("/investor");
-          } else if (localRole === "team") {
-            router.push("/team");
-          } else {
-            router.push("/");
-          }
-        }
-      }
-    } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : "Authentication error occurred");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // Google OAuth
-  const handleGoogleLogin = async () => {
-    setIsLoading(true);
-    setErrorMessage(null);
-    try {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: typeof window !== "undefined" ? `${window.location.origin}/` : undefined,
-        },
-      });
-      if (error) throw error;
-    } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : "Google sign in error");
-      setIsLoading(false);
-    }
-  };
-
-  // Forgot Password Flow
-  const handleForgotPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMessage(null);
-    setInfoMessage(null);
-
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail) {
-      setErrorMessage("Please enter your registered email address.");
-      return;
-    }
-
-    setIsLoading(true);
-
-    try {
-      if (codeSent) {
-        if (!securityCode || securityCode.trim().length < 6) {
-          setErrorMessage("Please enter the 6-digit confirmation code.");
-          setIsLoading(false);
-          return;
-        }
-
-        if (newPassword.length < 6) {
-          setErrorMessage("New password must be at least 6 characters.");
-          setIsLoading(false);
-          return;
-        }
-
-        const { error } = await supabase.auth.verifyOtp({
-          email: cleanEmail,
-          token: securityCode.trim(),
-          type: "recovery",
-        });
-
-        if (error) throw error;
-
-        const { error: updateError } = await supabase.auth.updateUser({
-          password: newPassword,
-        });
-
-        if (updateError) throw updateError;
-
-        setInfoMessage("Password successfully updated! Please log in with your new password.");
-        setAuthMode("login");
-        setCodeSent(false);
-        setIsLoading(false);
         return;
       }
-
-      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail);
-      if (error) throw error;
-
-      setCodeSent(true);
-      setInfoMessage(
-        `A recovery verification number has been sent to ${cleanEmail}. Please check your email inbox or spam folder on your phone.`
-      );
-    } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : "Password reset error");
+      if (mode === "signup" && !pwValid) throw new ApiError("Choose a password with at least 8 characters.", 400);
+      const res = await api<{ email: string; role: UserRole; token: string }>(mode === "signup" ? "/auth/signup" : "/auth/login", {
+        body: { email: email.trim(), password },
+      });
+      signIn(res);
+      router.replace(mode === "signup" || !res.role ? "/onboarding" : homeFor(res.role));
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : "Something went wrong. Try again.";
+      setError(msg);
+      if (err instanceof ApiError && err.status === 404 && mode === "signin") setMode("signup");
     } finally {
-      setIsLoading(false);
+      setBusy(false);
     }
   };
 
+  const google = async () => {
+    if (!supabase) return;
+    setError(null);
+    const { error: err } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: `${window.location.origin}/login` },
+    });
+    if (err) setError(err.message);
+  };
+
+  const title = mode === "signup" ? "Create your account" : mode === "forgot" ? "Reset your password" : "Welcome back";
+  const subtitle =
+    mode === "signup"
+      ? "Free to use. Analyse ideas, save reports and meet investors."
+      : mode === "forgot"
+        ? codeSent
+          ? "Enter the 6-digit code and choose a new password."
+          : "We’ll issue a 6-digit code for your account."
+        : "Sign in to continue to your workspace.";
+
   return (
-    <div className="min-h-screen flex flex-col justify-between w-full" style={{ color: "var(--text)" }}>
-      {/* Top Header with Theme Toggle */}
-      <header className="px-6 py-4 flex justify-between items-center w-full max-w-4xl mx-auto">
-        <Link href="/" className="flex items-center gap-2 group">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-sky-600 to-teal-500 flex items-center justify-center shadow-md p-1.5 shrink-0">
-            <svg viewBox="0 0 24 24" fill="none" className="w-full h-full text-white">
-              <path d="M12 2L2 22h20L12 2z" fill="currentColor" fillOpacity="0.85" />
-              <path d="M12 7L6 19h12L12 7z" fill="#ffffff" />
-            </svg>
+    <div className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
+      {/* Brand panel */}
+      <aside className="relative hidden overflow-hidden bg-[#06070b] text-white lg:flex lg:flex-col lg:justify-between lg:p-12">
+        <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+          <span className="login-blob left-[-12%] top-[-10%] h-[520px] w-[520px] bg-[#0a84ff]" />
+          <span className="login-blob login-blob-b right-[-18%] top-[28%] h-[460px] w-[460px] bg-[#bf5af2]" />
+          <span className="login-blob login-blob-c bottom-[-16%] left-[20%] h-[420px] w-[420px] bg-[#30d158] opacity-40" />
+          <span className="absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.08)_1px,transparent_1px)] [background-size:24px_24px] [mask-image:radial-gradient(ellipse_70%_60%_at_40%_40%,#000_20%,transparent_75%)]" />
+        </div>
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.06),transparent_60%)]" aria-hidden="true" />
+        <div className="relative flex items-center gap-3">
+          <Logo size={38} animated />
+          <div>
+            <div className="text-[16px] font-semibold tracking-tight">Startup <span className="bg-gradient-to-r from-[#5ac8fa] via-[#0a84ff] to-[#bf5af2] bg-clip-text text-transparent">Oracle</span></div>
+            <div className="text-[11.5px] text-white/45">Idea to investor-ready</div>
           </div>
-          <span className="font-bold text-sm tracking-tight" style={{ color: "var(--text)" }}>
-            Startup<span style={{ color: "var(--accent-2)" }}>Oracle</span>
-          </span>
-        </Link>
-        <ThemeToggle />
-      </header>
+        </div>
 
-      {/* Main Glass Authentication Card */}
-      <main className="flex-1 flex items-center justify-center p-4 sm:p-6 my-auto">
-        <div
-          className="w-full max-w-md glass-panel rounded-3xl p-6 sm:p-8 space-y-6 shadow-xl relative rise"
-          style={{ background: "var(--surface)", borderColor: "var(--border)" }}
-        >
-          {/* Header Title */}
-          <div className="text-center space-y-1.5">
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight" style={{ color: "var(--text)" }}>
-              {authMode === "login" 
-                ? "Welcome Back" 
-                : authMode === "register" 
-                ? "Create Your Account" 
-                : "Reset Password"}
-            </h1>
-            <p className="text-xs" style={{ color: "var(--muted)" }}>
-              {authMode === "login"
-                ? "Sign in to access your analysis, simulations, and portals."
-                : authMode === "register"
-                ? "Join Startup Oracle to test ideas and connect with investors."
-                : "Enter your registered email to receive password recovery."}
-            </p>
+        <div className="relative">
+          <motion.h1
+            initial={{ opacity: 0, y: 16, filter: "blur(8px)" }}
+            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+            transition={{ duration: 0.9, ease: [0.2, 0.8, 0.2, 1] }}
+            className="font-display max-w-[560px] text-[54px] leading-[1.02] text-white"
+          >
+            Your idea, <span className="bg-gradient-to-r from-[#5ac8fa] via-[#0a84ff] to-[#bf5af2] bg-clip-text text-transparent">investor-ready</span> in a minute.
+          </motion.h1>
+          <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.3, duration: 0.8 }} className="mt-5 max-w-[500px] text-[15.5px] leading-relaxed text-white/60">
+            A traceable feasibility verdict, a live financial model, a 13-slide pitch deck, simulated investor pitches and a team plan, from one plain-English description.
+          </motion.p>
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.45, duration: 0.8 }} className="mt-6 flex flex-wrap gap-2">
+            {["Founders", "Investors", "Talent"].map((t, i) => (
+              <span key={t} className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-[12px] text-white/70 backdrop-blur">
+                <span className="h-1.5 w-1.5 rounded-full" style={{ background: ["#0a84ff", "#30d158", "#ff9f0a"][i] }} /> {t}
+              </span>
+            ))}
+          </motion.div>
+          <PreviewCards />
+        </div>
+
+        <p className="relative text-[12.5px] text-white/40">Estimates, not guarantees. Every number shows its assumptions.</p>
+      </aside>
+
+      {/* Form */}
+      <main className="relative flex items-center justify-center px-5 py-12 sm:px-10">
+        <motion.div initial={{ opacity: 0, y: 16, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.7, ease: [0.2, 0.8, 0.2, 1] }}
+          className="material-strong w-full max-w-[440px] rounded-[28px] border border-line p-7 shadow-pop sm:p-9">
+          <div className="mb-8 flex items-center gap-2.5 lg:hidden">
+            <Logo size={32} animated />
+            <span className="text-[15px] font-semibold tracking-tight">Startup <span className="text-gradient">Oracle</span></span>
           </div>
+          <h2 className="font-display text-[34px] text-ink">{title}</h2>
+          <p className="mt-1.5 text-[14px] text-ink-2">{subtitle}</p>
 
-          {/* Alert Messages */}
-          {errorMessage && (
-            <div
-              className="p-3 border rounded-2xl text-xs flex items-start gap-2"
-              style={{ background: "var(--danger-soft)", borderColor: "var(--danger)", color: "var(--danger)" }}
-            >
-              <span>⚠</span>
-              <span>{errorMessage}</span>
-            </div>
-          )}
-
-          {infoMessage && (
-            <div
-              className="p-3 border rounded-2xl text-xs flex items-start gap-2"
-              style={{ background: "var(--success-soft)", borderColor: "var(--success)", color: "var(--success)" }}
-            >
-              <span className="font-bold">✓</span>
-              <span>{infoMessage}</span>
-            </div>
-          )}
-
-          {/* Form: Login / Register Mode */}
-          {authMode !== "forgot" ? (
-            <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4 text-xs">
-              <div>
-                <label className="block font-semibold mb-1.5" style={{ color: "var(--text)" }}>Email Address *</label>
-                <input
-                  type="email"
-                  name="user_login_email"
-                  id="user_login_email"
-                  autoComplete="new-password"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@example.com"
-                  className="w-full glass-input rounded-xl px-4 py-3 outline-none text-xs transition"
-                />
-              </div>
-
-              <div>
-                <div className="flex justify-between items-center mb-1.5">
-                  <label className="block font-semibold" style={{ color: "var(--text)" }}>Password *</label>
-                  {authMode === "login" && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAuthMode("forgot");
-                        setErrorMessage(null);
-                        setInfoMessage(null);
-                      }}
-                      className="text-[11px] font-semibold transition hover:underline"
-                      style={{ color: "var(--accent-2)" }}
-                    >
-                      Forgot Password?
-                    </button>
-                  )}
-                </div>
-
-                <div className="relative">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    name="user_login_password"
-                    id="user_login_password"
-                    autoComplete="new-password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter password (min 6 characters)"
-                    className="w-full glass-input rounded-xl px-4 py-3 pr-11 outline-none text-xs transition"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 transition p-1 text-sm focus:outline-none cursor-pointer"
-                    style={{ color: "var(--muted)" }}
-                    title={showPassword ? "Hide Password" : "Show Password"}
-                  >
-                    {showPassword ? "👁️" : "👁️‍🗨️"}
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full py-3.5 gradient-mint-btn font-extrabold rounded-xl text-xs transition cursor-pointer disabled:opacity-50 tracking-wide"
-              >
-                {isLoading 
-                  ? "Processing..." 
-                  : authMode === "login" 
-                  ? "Sign In" 
-                  : "Create Account"}
-              </button>
-            </form>
-          ) : (
-            /* Forgot Password Form */
-            <form onSubmit={handleForgotPassword} className="space-y-4 text-xs">
-              <div>
-                <label className="block font-semibold mb-1.5" style={{ color: "var(--text)" }}>Registered Email *</label>
-                <input
-                  type="email"
-                  required
-                  disabled={codeSent}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@example.com"
-                  className="w-full glass-input rounded-xl px-4 py-3 outline-none text-xs transition disabled:opacity-50"
-                />
-              </div>
-
-              {codeSent && (
-                <>
-                  <div>
-                    <label className="block font-semibold mb-1.5" style={{ color: "var(--text)" }}>6-Digit Security Code *</label>
-                    <input
-                      type="text"
-                      required
-                      value={securityCode}
-                      onChange={(e) => setSecurityCode(e.target.value)}
-                      placeholder="e.g. 147621"
-                      className="w-full glass-input rounded-xl px-4 py-3 font-mono outline-none text-xs transition"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold mb-1.5" style={{ color: "var(--text)" }}>New Password (min 6 characters) *</label>
-                    <input
-                      type="password"
-                      required
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Enter new password"
-                      className="w-full glass-input rounded-xl px-4 py-3 outline-none text-xs transition"
-                    />
-                  </div>
-                </>
-              )}
-
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full py-3.5 gradient-mint-btn font-extrabold rounded-xl text-xs transition cursor-pointer disabled:opacity-50"
-              >
-                {isLoading ? "Verifying..." : codeSent ? "Reset Password" : "Send Recovery Code"}
-              </button>
-
-              <div className="text-center pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode("login");
-                    setCodeSent(false);
-                    setErrorMessage(null);
-                    setInfoMessage(null);
-                  }}
-                  className="text-xs transition font-medium hover:underline cursor-pointer"
-                  style={{ color: "var(--accent-2)" }}
-                >
-                  ← Back to Login
-                </button>
-              </div>
-            </form>
-          )}
-
-          {/* Divider */}
-          {authMode !== "forgot" && (
+          {googleSignInEnabled && mode !== "forgot" && (
             <>
-              <div className="relative flex items-center justify-center my-3">
-                <div className="border-t w-full" style={{ borderColor: "var(--border)" }} />
-                <span className="glass-panel px-3 py-0.5 rounded-full text-[10px] font-mono border" style={{ color: "var(--muted)", borderColor: "var(--border)" }}>OR</span>
-                <div className="border-t w-full" style={{ borderColor: "var(--border)" }} />
-              </div>
-
-              {/* Continue with Google */}
-              <button
-                type="button"
-                onClick={handleGoogleLogin}
-                className="w-full py-3 glass-panel-interactive border rounded-xl text-xs font-semibold transition flex items-center justify-center gap-2.5 shadow-sm cursor-pointer"
-                style={{ background: "var(--surface)", borderColor: "var(--border)", color: "var(--text)" }}
-              >
-                <svg className="w-4 h-4" viewBox="0 0 24 24">
-                  <path
-                    fill="#4285F4"
-                    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                  />
-                </svg>
-                <span>Continue with Google</span>
+              <button type="button" onClick={google} className="btn btn-secondary btn-lg mt-7 w-full">
+                <GoogleMark size={18} /> Continue with Google
               </button>
-
-              <div className="text-center pt-1 text-xs" style={{ color: "var(--muted)" }}>
-                {authMode === "login" ? (
-                  <span>
-                    Don&apos;t have an account?{" "}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAuthMode("register");
-                        setErrorMessage(null);
-                        setInfoMessage(null);
-                      }}
-                      className="font-bold transition hover:underline cursor-pointer"
-                      style={{ color: "var(--accent-text)" }}
-                    >
-                      Sign Up
-                    </button>
-                  </span>
-                ) : (
-                  <span>
-                    Already have an account?{" "}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAuthMode("login");
-                        setErrorMessage(null);
-                        setInfoMessage(null);
-                      }}
-                      className="font-bold transition hover:underline cursor-pointer"
-                      style={{ color: "var(--accent-text)" }}
-                    >
-                      Login
-                    </button>
-                  </span>
-                )}
+              <div className="my-6 flex items-center gap-3 text-[12px] text-ink-3">
+                <span className="h-px flex-1 bg-line" /> or with email <span className="h-px flex-1 bg-line" />
               </div>
             </>
           )}
 
-        </div>
+          <form onSubmit={submit} className={`space-y-4 ${googleSignInEnabled && mode !== "forgot" ? "" : "mt-7"}`} noValidate>
+            {info && <Notice tone="info">{info}</Notice>}
+            {error && <Notice tone="danger">{error}</Notice>}
+
+            <Field label="Email" htmlFor="email">
+              <input
+                id="email"
+                type="email"
+                autoComplete="email"
+                className="field"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@company.com"
+                disabled={mode === "forgot" && codeSent}
+                autoFocus
+              />
+            </Field>
+
+            {mode === "forgot" && codeSent && (
+              <Field label="6-digit code" htmlFor="code">
+                <input
+                  id="code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  className="field tabular tracking-[0.3em]"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder="••••••"
+                />
+              </Field>
+            )}
+
+            {(mode !== "forgot" || codeSent) && (
+              <Field
+                label={mode === "forgot" ? "New password" : "Password"}
+                htmlFor="password"
+                hint={mode !== "signin" ? (pwValid || !password ? "At least 8 characters." : `${8 - password.length} more character${8 - password.length === 1 ? "" : "s"}`) : undefined}
+              >
+                <div className="relative">
+                  <input
+                    id="password"
+                    type={showPw ? "text" : "password"}
+                    autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                    className="field !pr-10"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={mode === "signin" ? "Your password" : "Create a password"}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPw((v) => !v)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-ink-3 hover:text-ink"
+                    aria-label={showPw ? "Hide password" : "Show password"}
+                  >
+                    <Icon name={showPw ? "eyeOff" : "eye"} size={16} />
+                  </button>
+                </div>
+              </Field>
+            )}
+
+
+            <button type="submit" className="btn btn-primary btn-lg w-full" disabled={busy}>
+              {busy && <Spinner size={16} />}
+              {mode === "signup" ? "Create account" : mode === "forgot" ? (codeSent ? "Set new password" : "Get reset code") : "Sign in"}
+            </button>
+          </form>
+
+          {mode !== "forgot" && <DemoPicker />}
+
+          <p className="mt-6 text-center text-[13.5px] text-ink-2">
+            {mode === "signin" ? (
+              <>
+                New here?{" "}
+                <button onClick={() => switchMode("signup")} className="font-medium text-accent-text hover:underline">Create an account</button>
+              </>
+            ) : (
+              <>
+                {mode === "signup" ? "Already have an account? " : "Remembered it? "}
+                <button onClick={() => switchMode("signin")} className="font-medium text-accent-text hover:underline">Sign in</button>
+              </>
+            )}
+          </p>
+        </motion.div>
       </main>
-
-      {/* Footer */}
-      <footer className="py-4 text-center text-xs font-mono" style={{ color: "var(--muted)" }}>
-        Startup Oracle Core Engine · Department of CS & IT
-      </footer>
-
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginInner />
+    </Suspense>
   );
 }

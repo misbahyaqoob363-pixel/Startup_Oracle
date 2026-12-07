@@ -1,42 +1,99 @@
 # backend/app/routes/portal.py
-from fastapi import APIRouter, HTTPException, Query, status
-from pydantic import BaseModel, Field
-from typing import List, Optional, Dict, Any
-from datetime import datetime, timezone
-import uuid
+"""Investor deal-flow, investor directory, talent network and intro requests.
+
+Everything is persisted in the local SQLite store (app.store) so directories survive restarts, and
+mirrored to Supabase tables when Supabase is configured. Profiles are owned by an email address:
+edits and deletes must come from that same address.
+"""
 import logging
-from supabase import create_client, Client
-from app.config import settings
+import uuid
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field, field_validator
+
+from app import demo, network, store
+from app.config import supabase
+from app.security import ensure_same_user, require_user
 
 logger = logging.getLogger("startup_oracle.portal")
-
 router = APIRouter(tags=["Portal"])
 
-# Optional Supabase connection for persistent tables
-supabase: Optional[Client] = None
-try:
-    if settings.SUPABASE_URL and (settings.SUPABASE_KEY or settings.SUPABASE_ANON_KEY):
-        supabase = create_client(settings.SUPABASE_URL, settings.SUPABASE_KEY or settings.SUPABASE_ANON_KEY)
-except Exception as e:
-    logger.warning(f"Supabase client initialization note in portal: {e}")
-    supabase = None
+LISTING_MIN_SCORE = 75  # Only ideas scoring 75+ can be listed for investors
 
-# In-memory stores
-PUBLISHED_STARTUPS: List[Dict[str, Any]] = []
-INVESTOR_PROFILES: List[Dict[str, Any]] = []
-INVESTOR_WATCHLIST = set()
-INVESTOR_MEETING_REQUESTS: List[Dict[str, Any]] = []
-TALENT_PROFILES: List[Dict[str, Any]] = []
-TEAM_JOIN_REQUESTS: List[Dict[str, Any]] = []
+network.seed()  # simulated investors, talent and sample deals (idempotent)
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
 
 def _is_valid_uuid(val: Optional[str]) -> bool:
-    if not val:
-        return False
     try:
         uuid.UUID(str(val))
         return True
     except (ValueError, TypeError):
         return False
+
+
+def _clean_email(value: Optional[str]) -> str:
+    return (value or "").strip().lower()
+
+
+def _clean_list(values: List[str], limit: int = 12) -> List[str]:
+    seen, out = set(), []
+    for v in values or []:
+        item = str(v).strip()[:60]
+        if item and item.lower() not in seen:
+            seen.add(item.lower())
+            out.append(item)
+    return out[:limit]
+
+
+def _visible(items: List[Dict[str, Any]], viewer: str, key: str = "email") -> List[Dict[str, Any]]:
+    """Hides other demo visitors' sample profiles; each demo account only sees its own."""
+    return [i for i in items if not demo.is_demo(_clean_email(i.get(key))) or _clean_email(i.get(key)) == viewer]
+
+
+def _public_investor(inv: Dict[str, Any], viewer: str) -> Dict[str, Any]:
+    """Investor contact details are private: shared with a founder only after the investor accepts their intro."""
+    if _clean_email(inv.get("email")) == viewer:
+        return inv
+    out = {k: v for k, v in inv.items() if k not in ("email", "team_emails")}
+    out["contact_hidden"] = True
+    return out
+
+
+def _accepted_for(viewer: str) -> set:
+    return {r.get("investor_id") for r in store.portal_list("meeting")
+            if _clean_email(r.get("founder_email")) == viewer and r.get("status") == "accepted"}
+
+
+def _mirror(table: str, op: str, row: Optional[Dict[str, Any]] = None, row_id: Optional[str] = None) -> None:
+    """Best-effort Supabase mirror. The local store is the source of truth."""
+    if not supabase:
+        return
+    try:
+        if op == "insert":
+            supabase.table(table).insert(row).execute()
+        elif op == "update" and _is_valid_uuid(row_id):
+            supabase.table(table).update(row).eq("id", row_id).execute()
+        elif op == "delete" and _is_valid_uuid(row_id):
+            supabase.table(table).delete().eq("id", row_id).execute()
+    except Exception as e:  # pragma: no cover - depends on remote schema
+        logger.info(f"Supabase {op} on {table} skipped: {e}")
+
+
+def _require_owner(item: Optional[Dict[str, Any]], email: str, what: str) -> Dict[str, Any]:
+    if not item:
+        raise HTTPException(status_code=404, detail=f"That {what} no longer exists.")
+    if not email or _clean_email(item.get("email")) != email:
+        raise HTTPException(status_code=403, detail=f"You can only change your own {what}.")
+    return item
+
+
+# --- Investor listings (published startups) --------------------------------
 
 def register_published_startup(
     name: str,
@@ -45,577 +102,464 @@ def register_published_startup(
     industry: str,
     budget: str,
     founder: str = "Founder",
-    summary: str = ""
+    summary: str = "",
+    founder_email: str = "",
+    tagline: str = "",
+    analysis_id: str = "",
 ) -> Dict[str, Any]:
-    """Registers an analyzed startup into the portal deal-flow & alerts."""
-    startup_id = str(uuid.uuid4())
+    """Adds a founder-approved startup to the investor deal flow (one listing per founder + idea)."""
+    email = _clean_email(founder_email)
     prob_int = int(round(score * 100))
-    summary_text = summary or f"Venture concept in {city} with verified product-market viability."
+    existing = next(
+        (s for s in store.portal_list("startup", email) if s.get("name", "").lower() == name.lower()
+         or (analysis_id and s.get("analysis_id") == analysis_id)),
+        None,
+    )
+    startup_id = existing["id"] if existing else str(uuid.uuid4())
     entry = {
         "id": startup_id,
+        "analysis_id": analysis_id,
         "name": name,
         "title": name,
-        "summary": summary_text,
+        "tagline": tagline,
+        "summary": summary or f"Early-stage venture in {city}.",
         "founder_name": founder,
         "founder": founder,
+        "founder_email": email,
+        "email": email,
         "industry": industry,
         "city": city,
         "success_probability": prob_int,
         "probability": prob_int,
-        "investability_score": int(round(score * 95)),
         "score": prob_int,
         "budget_required": budget,
         "budget": budget,
-        "created_at": datetime.now(timezone.utc).isoformat()
+        "created_at": existing.get("created_at") if existing else _now(),
+        "updated_at": _now(),
     }
-    # Deduplicate by name if analyzed multiple times
-    existing_idx = next((i for i, s in enumerate(PUBLISHED_STARTUPS) if s.get("name", "").lower() == name.lower()), None)
-    if existing_idx is not None:
-        PUBLISHED_STARTUPS[existing_idx] = entry
-    else:
-        PUBLISHED_STARTUPS.insert(0, entry)
-    
-    # Persist into Supabase investor_alerts table matching setup_6_tables.sql
-    try_supabase_insert("investor_alerts", {
-        "id": startup_id,
-        "title": name,
-        "summary": summary_text,
-        "founder_name": founder,
-        "industry": industry,
-        "city": city,
-        "feasibility_score": round(float(score), 2),
-        "probability": prob_int,
-        "budget_required": budget,
-        "is_read": False
-    })
+    store.portal_put("startup", startup_id, email, entry)
+    if not existing:
+        _mirror("investor_alerts", "insert", {
+            "id": startup_id, "title": name, "summary": entry["summary"], "founder_name": founder,
+            "industry": industry, "city": city, "feasibility_score": round(float(score), 2),
+            "probability": prob_int, "budget_required": budget, "is_read": False,
+        })
     return entry
 
-def try_supabase_insert(table_name: str, row: Dict[str, Any]) -> bool:
-    """Safely attempts database insertion into Supabase and logs detailed errors."""
-    if not supabase:
-        logger.warning(f"Supabase not initialized; skipping insert into {table_name}")
-        return False
-    try:
-        res = supabase.table(table_name).insert(row).execute()
-        logger.info(f"Successfully inserted into {table_name}: count={len(res.data) if res.data else 0}")
-        return True
-    except Exception as e:
-        logger.error(f"Supabase insertion failed for {table_name}: {e}")
-        return False
 
-# --- Schemas ---
-class CreateInvestorProfileRequest(BaseModel):
-    business_name: str
-    investor_name: str
-    firm_type: str
-    ticket_size: str
-    focus_sectors: List[str]
-    location: str
-    team: List[str]
-    email: str
+@router.get("/portal/listings")
+def my_listings(user: str = Depends(require_user)):
+    """The founder's own investor listings."""
+    return {"listings": store.portal_list("startup", user)}
 
-class MeetingRequest(BaseModel):
-    startup_id: Optional[str] = None
-    startup_name: Optional[str] = None
-    investor_id: Optional[str] = None
-    investor_email: Optional[str] = None
-    sender_name: Optional[str] = None
-    founder_name: Optional[str] = None
-    sender_email: Optional[str] = None
-    founder_email: Optional[str] = None
-    message: str
-    preferred_slot: Optional[str] = "Flexible"
 
-class TalentDetailsPayload(BaseModel):
-    headline: Optional[str] = "Startup Generalist"
-    location: Optional[str] = "Pakistan"
-    experience_level: Optional[str] = "Mid-Level"
-    availability: Optional[str] = "Part-Time"
-    email: Optional[str] = ""
-    bio: Optional[str] = ""
-    compatibility_score: Optional[int] = 90
+@router.delete("/portal/listings/{listing_id}")
+def withdraw_listing(listing_id: str, user: str = Depends(require_user)):
+    _require_owner(store.portal_get("startup", listing_id), user, "listing")
+    store.portal_delete("startup", listing_id)
+    _mirror("investor_alerts", "delete", row_id=listing_id)
+    return {"success": True, "id": listing_id}
 
-class CreateTalentProfileRequest(BaseModel):
-    name: str
-    primary_skills: List[str]
-    headline: Optional[str] = None
-    location: Optional[str] = None
-    experience_level: Optional[str] = None
-    availability: Optional[str] = None
-    email: Optional[str] = None
-    bio: Optional[str] = ""
-    details: Optional[TalentDetailsPayload] = None
 
-# --- Investor Portal Endpoints (Supporting both /portal/investor and /investor prefixes) ---
+# --- Investor directory -----------------------------------------------------
+
+class InvestorProfileRequest(BaseModel):
+    business_name: str = Field(..., min_length=2, max_length=120)
+    investor_name: str = Field(..., min_length=2, max_length=120)
+    firm_type: str = Field(..., min_length=2, max_length=60)
+    ticket_size: str = Field(..., min_length=1, max_length=60)
+    focus_sectors: List[str] = Field(default_factory=list)
+    location: str = Field(..., min_length=2, max_length=80)
+    team: List[str] = Field(default_factory=list)
+    email: str = Field(..., min_length=3, max_length=200)
+    thesis: Optional[str] = Field(default="", max_length=600)
+    website: Optional[str] = Field(default="", max_length=200)
+    category: Optional[str] = Field(default="", max_length=40)
+    stage: List[str] = Field(default_factory=list)
+
+    @field_validator("focus_sectors", "team", "stage")
+    @classmethod
+    def _lists(cls, v: List[str]) -> List[str]:
+        return _clean_list(v)
+
+
+# Backwards-compatible name
+CreateInvestorProfileRequest = InvestorProfileRequest
+
+
+def _investor_entry(profile_id: str, req: InvestorProfileRequest, created_at: Optional[str] = None) -> Dict[str, Any]:
+    website = (req.website or "").strip()
+    if website and not website.startswith(("http://", "https://")):
+        website = f"https://{website}"
+    return {
+        "id": profile_id,
+        "business_name": req.business_name.strip(),
+        "investor_name": req.investor_name.strip(),
+        "firm_type": req.firm_type.strip(),
+        "ticket_size": req.ticket_size.strip(),
+        "focus_sectors": req.focus_sectors,
+        "location": req.location.strip(),
+        "team": req.team,
+        "thesis": (req.thesis or "").strip(),
+        "website": website,
+        "category": req.category if req.category in network.CATEGORIES else "generalist",
+        "category_label": network.CATEGORIES.get(req.category or "", network.CATEGORIES["generalist"])["label"],
+        "stage": req.stage,
+        "email": _clean_email(req.email),
+        "created_at": created_at or _now(),
+        "updated_at": _now(),
+    }
+
+
 @router.get("/investor/feed")
 @router.get("/portal/investor/feed")
-def get_investor_feed():
-    try:
-        data = []
-        from app.config import supabase
-        if supabase:
-            try:
-                response = supabase.table("investors").select("*").execute()
-                data = response.data or []
-            except Exception as se:
-                logger.info(f"Supabase query for investors table: {se}")
+def get_investor_feed(user: str = Depends(require_user)):
+    investors = _visible(store.portal_list("investor"), user)
+    listings = _visible([s for s in store.portal_list("startup") if int(s.get("probability") or 0) >= LISTING_MIN_SCORE], user, "founder_email")
+    if supabase:
+        seen = {_clean_email(i.get("email")) for i in investors} | {i.get("id") for i in investors}
+        try:
+            for row in supabase.table("investors").select("*").execute().data or []:
+                if row.get("id") not in seen and _clean_email(row.get("email")) not in seen:
+                    investors.append(row)
+        except Exception as e:
+            logger.info(f"Supabase investors query skipped: {e}")
+    unlocked = _accepted_for(user)
+    return {
+        "success": True,
+        "investors": [i if i.get("id") in unlocked else _public_investor(i, user) for i in investors],
+        "notifications": listings,
+        "total_investors": len(investors),
+    }
 
-        # Combine database entries with in-memory stores (deduplicated by id or email)
-        seen_ids = set()
-        merged_investors = []
-        for inv in (data + INVESTOR_PROFILES):
-            inv_id = str(inv.get("id") or inv.get("email") or inv.get("business_name"))
-            b_name = (inv.get("business_name") or "").strip().lower()
-            if b_name in ("aaaa", "jfsk"):
-                continue
-            if inv_id and inv_id not in seen_ids:
-                seen_ids.add(inv_id)
-                merged_investors.append(inv)
-
-        # Combine in-memory alerts with persisted Supabase investor_alerts
-        db_alerts = []
-        if supabase:
-            try:
-                alert_res = supabase.table("investor_alerts").select("*").gte("probability", 75).order("created_at", desc=True).limit(50).execute()
-                for a in (alert_res.data or []):
-                    db_alerts.append({
-                        "id": str(a.get("id")),
-                        "name": a.get("title", "Startup"),
-                        "title": a.get("title", "Startup"),
-                        "summary": a.get("summary", ""),
-                        "founder_name": a.get("founder_name", "Founder"),
-                        "founder": a.get("founder_name", "Founder"),
-                        "industry": a.get("industry", "Technology"),
-                        "city": a.get("city", "Pakistan"),
-                        "success_probability": a.get("probability", 75),
-                        "probability": a.get("probability", 75),
-                        "investability_score": int(round(float(a.get("feasibility_score", 0.75)) * 95)),
-                        "score": a.get("probability", 75),
-                        "budget_required": a.get("budget_required", "Bootstrapped"),
-                        "budget": a.get("budget_required", "Bootstrapped"),
-                        "created_at": a.get("created_at")
-                    })
-            except Exception as ae:
-                logger.info(f"Supabase query for investor_alerts: {ae}")
-
-        # Build high-potential notifications from published startups (feasibility/success >= 75%)
-        seen_alert_titles = set()
-        high_potential_alerts = []
-        for s in (PUBLISHED_STARTUPS + db_alerts):
-            if s.get("success_probability", 0) >= 75 or s.get("probability", 0) >= 75:
-                t_key = str(s.get("name") or s.get("title") or "").strip().lower()
-                if t_key and t_key not in seen_alert_titles:
-                    seen_alert_titles.add(t_key)
-                    high_potential_alerts.append(s)
-
-        return {
-            "success": True,
-            "investors": merged_investors,
-            "notifications": high_potential_alerts,
-            "total_investors": len(merged_investors)
-        }
-    except Exception as e:
-        logger.error(f"Error fetching investor feed: {e}")
-        high_potential_alerts = [
-            s for s in PUBLISHED_STARTUPS
-            if (s.get("success_probability", 0) >= 75 or s.get("probability", 0) >= 75)
-        ]
-        return {
-            "success": True,
-            "investors": INVESTOR_PROFILES,
-            "notifications": high_potential_alerts,
-            "total_investors": len(INVESTOR_PROFILES)
-        }
 
 @router.post("/portal/investor/profile/create")
 @router.post("/portal/investor/register")
 @router.post("/investor/register")
-def create_investor_profile(req: CreateInvestorProfileRequest):
-    # Enforce strict 1-profile limit per user in backend
-    email_clean = req.email.strip().lower()
-    if email_clean:
-        existing = next((inv for inv in INVESTOR_PROFILES if inv.get("email", "").lower() == email_clean), None)
-        if existing:
-            return {"message": "You already have a registered investor profile. You can edit or delete it.", "profile": existing}
-
-        if supabase:
-            try:
-                db_existing = supabase.table("investors").select("*").eq("email", email_clean).execute()
-                if db_existing.data and len(db_existing.data) > 0:
-                    return {"message": "You already have a registered investor profile. You can edit or delete it.", "profile": db_existing.data[0]}
-            except Exception:
-                pass
-
+def create_investor_profile(req: InvestorProfileRequest, user: str = Depends(require_user)):
+    email = ensure_same_user(user, req.email)
+    req.email = email
+    existing = store.portal_list("investor", email)
+    if existing:
+        return {"message": "You already have an investor profile. You can edit or delete it.", "profile": existing[0]}
     profile_id = str(uuid.uuid4())
-    new_profile = {
-        "id": profile_id,
-        "business_name": req.business_name,
-        "investor_name": req.investor_name,
-        "firm_type": req.firm_type,
-        "ticket_size": req.ticket_size,
-        "focus_sectors": req.focus_sectors,
-        "location": req.location,
-        "team": req.team,
-        "reviews": [{"author": "Community Member", "text": "Verified investor profile.", "rating": 5}],
-        "email": email_clean,
-        "created_at": datetime.now(timezone.utc).isoformat()
-    }
-    INVESTOR_PROFILES.insert(0, new_profile)
+    entry = _investor_entry(profile_id, req)
+    store.portal_put("investor", profile_id, email, entry)
+    _mirror("investors", "insert", {k: entry[k] for k in (
+        "id", "business_name", "investor_name", "firm_type", "ticket_size", "focus_sectors", "location", "team", "email")})
+    return {"message": "Investor profile created.", "profile": entry}
 
-    # Attempt Supabase database persistence for 'investors'
-    db_row = {
-        "id": profile_id,
-        "business_name": req.business_name,
-        "investor_name": req.investor_name,
-        "firm_type": req.firm_type,
-        "ticket_size": req.ticket_size,
-        "focus_sectors": req.focus_sectors,
-        "location": req.location,
-        "team": req.team,
-        "email": email_clean,
-        "reviews": []
-    }
-    try_supabase_insert("investors", db_row)
-
-    return {"message": "Investor profile added successfully!", "profile": new_profile}
 
 @router.put("/portal/investor/profile/{profile_id}")
 @router.put("/investor/profile/{profile_id}")
-def update_investor_profile(profile_id: str, req: CreateInvestorProfileRequest):
-    """Updates an existing investor profile."""
-    target_idx = next((i for i, inv in enumerate(INVESTOR_PROFILES) if inv.get("id") == profile_id or inv.get("email") == req.email), None)
-    updated_profile = {
-        "id": profile_id,
-        "business_name": req.business_name,
-        "investor_name": req.investor_name,
-        "firm_type": req.firm_type,
-        "ticket_size": req.ticket_size,
-        "focus_sectors": req.focus_sectors,
-        "location": req.location,
-        "team": req.team,
-        "reviews": [{"author": "Community Member", "text": "Verified investor profile.", "rating": 5}],
-        "email": req.email,
-        "updated_at": datetime.now(timezone.utc).isoformat()
-    }
-    if target_idx is not None:
-        INVESTOR_PROFILES[target_idx] = updated_profile
-    else:
-        INVESTOR_PROFILES.insert(0, updated_profile)
+def update_investor_profile(profile_id: str, req: InvestorProfileRequest, user: str = Depends(require_user)):
+    req.email = ensure_same_user(user, req.email)
+    current = _require_owner(store.portal_get("investor", profile_id), user, "investor profile")
+    entry = _investor_entry(profile_id, req, current.get("created_at"))
+    store.portal_put("investor", profile_id, entry["email"], entry)
+    _mirror("investors", "update", {k: entry[k] for k in (
+        "business_name", "investor_name", "firm_type", "ticket_size", "focus_sectors", "location", "team")}, profile_id)
+    return {"message": "Investor profile updated.", "profile": entry}
 
-    # Database update
-    if supabase:
-        try:
-            update_data = {
-                "business_name": req.business_name,
-                "investor_name": req.investor_name,
-                "firm_type": req.firm_type,
-                "ticket_size": req.ticket_size,
-                "focus_sectors": req.focus_sectors,
-                "location": req.location,
-                "team": req.team
-            }
-            if _is_valid_uuid(profile_id):
-                supabase.table("investors").update(update_data).eq("id", profile_id).execute()
-            elif req.email:
-                supabase.table("investors").update(update_data).eq("email", req.email.strip().lower()).execute()
-        except Exception:
-            pass
-
-    return {"message": "Investor profile updated successfully!", "profile": updated_profile}
 
 @router.delete("/portal/investor/profile/{profile_id}")
 @router.delete("/investor/profile/{profile_id}")
-def delete_investor_profile(profile_id: str):
-    """Deletes an investor profile."""
-    global INVESTOR_PROFILES
-    INVESTOR_PROFILES = [inv for inv in INVESTOR_PROFILES if inv.get("id") != profile_id]
+def delete_investor_profile(profile_id: str, user: str = Depends(require_user)):
+    _require_owner(store.portal_get("investor", profile_id), user, "investor profile")
+    store.portal_delete("investor", profile_id)
+    _mirror("investors", "delete", row_id=profile_id)
+    return {"message": "Investor profile deleted.", "id": profile_id}
 
-    if supabase and _is_valid_uuid(profile_id):
-        try:
-            supabase.table("investors").delete().eq("id", profile_id).execute()
-        except Exception:
-            pass
 
-    return {"message": "Investor profile deleted successfully!", "id": profile_id}
+# --- Intro requests -------------------------------------------------------------
+
+class MeetingRequest(BaseModel):
+    startup_id: Optional[str] = None
+    startup_name: Optional[str] = Field(default=None, max_length=120)
+    investor_id: Optional[str] = None
+    investor_email: Optional[str] = None
+    sender_name: Optional[str] = Field(default=None, max_length=120)
+    founder_name: Optional[str] = Field(default=None, max_length=120)
+    sender_email: Optional[str] = None
+    founder_email: Optional[str] = None
+    message: str = Field(..., min_length=10, max_length=1500)
+    preferred_slot: Optional[str] = Field(default="Flexible", max_length=80)
+    report_share_id: Optional[str] = Field(default=None, max_length=80)
+
 
 @router.post("/portal/investor/connect")
 @router.post("/investor/connect")
-def connect_with_investor_or_founder(req: MeetingRequest):
-    resolved_name = (req.founder_name or req.sender_name or "").strip()
-    resolved_email = (req.founder_email or req.sender_email or "").strip().lower()
-    resolved_startup = (req.startup_name or req.startup_id or "Startup Venture").strip()
-    if not resolved_name or not resolved_email:
-        raise HTTPException(status_code=422, detail="founder_name/sender_name and founder_email/sender_email are required.")
-
-    meeting_id = str(uuid.uuid4())
-    conn = {
-        "id": meeting_id,
-        "investor_id": req.investor_id if _is_valid_uuid(req.investor_id) else None,
-        "founder_name": resolved_name,
-        "founder_email": resolved_email,
-        "startup_name": resolved_startup,
-        "message": req.message,
+def connect_with_investor(req: MeetingRequest, user: str = Depends(require_user)):
+    name = (req.founder_name or req.sender_name or "").strip()
+    email = ensure_same_user(user, req.founder_email or req.sender_email)
+    if not name or not email:
+        raise HTTPException(status_code=422, detail="Your name and email are required.")
+    investor = store.portal_get("investor", req.investor_id) if req.investor_id else None
+    if req.investor_id and not investor and not _is_valid_uuid(req.investor_id):
+        raise HTTPException(status_code=404, detail="That investor is no longer listed.")
+    request_id = str(uuid.uuid4())
+    entry = {
+        "id": request_id,
+        "investor_id": req.investor_id,
+        "investor_email": _clean_email(investor.get("email")) if investor else _clean_email(req.investor_email),
+        "founder_name": name,
+        "founder_email": email,
+        "startup_name": (req.startup_name or "Untitled venture").strip(),
+        "message": req.message.strip(),
         "preferred_slot": req.preferred_slot or "Flexible",
+        "report_share_id": req.report_share_id,
         "status": "pending",
-        "created_at": datetime.now(timezone.utc).isoformat()
+        "created_at": _now(),
     }
-    INVESTOR_MEETING_REQUESTS.append(conn)
+    if investor and investor.get("synthetic"):
+        shared = store.get_share(req.report_share_id) if req.report_share_id else None
+        facts = network.report_facts(shared or {"name": entry["startup_name"], "metrics": {}})
+        result = network.evaluate(investor, facts)
+        entry.update({
+            "status": "declined" if result["verdict"] == "pass" else "accepted",
+            "simulated": True,
+            "fit": result["fit"],
+            "reply": result["reply"] if shared else result["reply"] + "\n\n(Attach your report next time so we can look at the numbers.)",
+            "replied_at": _now(),
+        })
+    store.portal_put("meeting", request_id, entry["investor_email"], entry)
+    _mirror("meeting_requests", "insert", {k: entry[k] for k in (
+        "id", "founder_name", "founder_email", "startup_name", "message", "preferred_slot", "status")} | {
+        "investor_id": req.investor_id if _is_valid_uuid(req.investor_id) else None})
+    return {"message": "Intro request sent.", "request": entry}
 
-    # Persist directly to Supabase meeting_requests matching setup_6_tables.sql
-    db_row = {
-        "id": meeting_id,
-        "investor_id": req.investor_id if _is_valid_uuid(req.investor_id) else None,
-        "founder_name": resolved_name,
-        "founder_email": resolved_email,
-        "startup_name": resolved_startup,
-        "message": req.message,
-        "preferred_slot": req.preferred_slot or "Flexible",
-        "status": "pending"
+
+@router.get("/portal/investor/requests")
+def investor_inbox(user: str = Depends(require_user)):
+    """Intro requests addressed to the signed-in investor."""
+    return {"requests": store.portal_list("meeting", user)}
+
+
+@router.get("/portal/requests/sent")
+def sent_requests(user: str = Depends(require_user)):
+    email = user
+    mine = [r for r in store.portal_list("meeting") if _clean_email(r.get("founder_email")) == email]
+    # The investor's email is revealed only once they accept.
+    return {"requests": [r if r.get("status") == "accepted" else {**r, "investor_email": None, "contact_hidden": True} for r in mine]}
+
+
+class RequestStatusUpdate(BaseModel):
+    email: Optional[str] = None
+    status: str = Field(..., pattern="^(pending|accepted|declined)$")
+
+
+@router.put("/portal/investor/requests/{request_id}")
+def update_request_status(request_id: str, req: RequestStatusUpdate, user: str = Depends(require_user)):
+    ensure_same_user(user, req.email)
+    item = store.portal_get("meeting", request_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="That request no longer exists.")
+    if _clean_email(item.get("investor_email")) != user:
+        raise HTTPException(status_code=403, detail="Only the investor this request was sent to can update it.")
+    item["status"] = req.status
+    item["updated_at"] = _now()
+    store.portal_put("meeting", request_id, item["investor_email"], item)
+    return {"request": item}
+
+
+# --- Talent network -----------------------------------------------------------
+
+class TalentDetailsPayload(BaseModel):
+    headline: Optional[str] = None
+    location: Optional[str] = None
+    experience_level: Optional[str] = None
+    availability: Optional[str] = None
+    email: Optional[str] = ""
+    bio: Optional[str] = ""
+    compatibility_score: Optional[int] = None
+
+
+class TalentProfileRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+    primary_skills: List[str] = Field(..., min_length=1)
+    headline: Optional[str] = Field(default=None, max_length=140)
+    location: Optional[str] = Field(default=None, max_length=80)
+    experience_level: Optional[str] = Field(default=None, max_length=40)
+    availability: Optional[str] = Field(default=None, max_length=40)
+    email: Optional[str] = Field(default=None, max_length=200)
+    bio: Optional[str] = Field(default="", max_length=800)
+    portfolio_url: Optional[str] = Field(default="", max_length=200)
+    details: Optional[TalentDetailsPayload] = None
+
+    @field_validator("primary_skills")
+    @classmethod
+    def _skills(cls, v: List[str]) -> List[str]:
+        cleaned = _clean_list(v, limit=15)
+        if not cleaned:
+            raise ValueError("Add at least one skill.")
+        return cleaned
+
+
+CreateTalentProfileRequest = TalentProfileRequest
+
+
+def _talent_entry(profile_id: str, req: TalentProfileRequest, created_at: Optional[str] = None) -> Dict[str, Any]:
+    d = req.details or TalentDetailsPayload()
+    pick = lambda a, b, default: (a or b or default).strip()  # noqa: E731
+    portfolio = (req.portfolio_url or "").strip()
+    if portfolio and not portfolio.startswith(("http://", "https://")):
+        portfolio = f"https://{portfolio}"
+    return {
+        "id": profile_id,
+        "name": req.name.strip(),
+        "primary_skills": req.primary_skills,
+        "headline": pick(req.headline, d.headline, "Startup generalist"),
+        "location": pick(req.location, d.location, "Pakistan"),
+        "experience_level": pick(req.experience_level, d.experience_level, "Mid-level"),
+        "availability": pick(req.availability, d.availability, "Part-time"),
+        "email": _clean_email(req.email or d.email),
+        "bio": (req.bio or d.bio or "").strip(),
+        "portfolio_url": portfolio,
+        "created_at": created_at or _now(),
+        "updated_at": _now(),
     }
-    try_supabase_insert("meeting_requests", db_row)
 
-    return {"message": "Connection request sent successfully!", "request": conn}
 
-# --- Team Portal Endpoints (Supporting /portal/team and /team prefixes) ---
+def _match(talent_skills: List[str], wanted: List[str]) -> List[str]:
+    lowered = [s.lower() for s in talent_skills]
+    return [w for w in wanted if any(w in s or s in w for s in lowered)]
+
+
 @router.get("/portal/team/feed")
 @router.get("/team/feed")
-def get_team_feed(target_skills: Optional[str] = Query(None, description="Comma-separated target skills to calculate algorithmic compatibility")):
-    target_tokens = []
-    if target_skills:
-        target_tokens = [s.strip().lower() for s in target_skills.split(",") if s.strip()]
-
-    # Fetch from Supabase team_members table
-    db_talents = []
+def get_team_feed(
+    target_skills: Optional[str] = Query(None, description="Comma-separated skills to match against"),
+    user: str = Depends(require_user),
+):
+    wanted = [s.strip().lower() for s in (target_skills or "").split(",") if s.strip()]
+    talents = _visible(store.portal_list("talent"), user)
     if supabase:
+        seen = {t["id"] for t in talents} | {_clean_email(t.get("email")) for t in talents}
         try:
-            res = supabase.table("team_members").select("*").execute()
-            if res.data:
-                for row in res.data:
-                    skills_val = row.get("primary_skills") or row.get("skills") or []
-                    if isinstance(skills_val, str):
-                        skills_val = [s.strip() for s in skills_val.split(",") if s.strip()]
-                    db_talents.append({
-                        "id": str(row.get("id")),
-                        "name": row.get("name", "Specialist"),
-                        "primary_skills": skills_val,
-                        "headline": row.get("headline", "Startup Specialist"),
-                        "location": row.get("location", "Pakistan"),
-                        "experience_level": row.get("experience_level", "Mid-Level"),
-                        "availability": row.get("availability", "Part-Time"),
-                        "compatibility_score": row.get("compatibility_score", 90),
-                        "email": row.get("email", ""),
-                        "bio": row.get("bio", ""),
-                        "details": {
-                            "headline": row.get("headline", "Startup Specialist"),
-                            "location": row.get("location", "Pakistan"),
-                            "experience_level": row.get("experience_level", "Mid-Level"),
-                            "availability": row.get("availability", "Part-Time"),
-                            "compatibility_score": row.get("compatibility_score", 90),
-                            "email": row.get("email", ""),
-                            "bio": row.get("bio", "")
-                        }
-                    })
+            for row in supabase.table("team_members").select("*").execute().data or []:
+                if str(row.get("id")) in seen or _clean_email(row.get("email")) in seen:
+                    continue
+                skills = row.get("primary_skills") or row.get("skills") or []
+                if isinstance(skills, str):
+                    skills = [s.strip() for s in skills.split(",") if s.strip()]
+                talents.append({**row, "id": str(row.get("id")), "primary_skills": skills})
         except Exception as e:
-            logger.info(f"Supabase query for team_members table note: {e}")
+            logger.info(f"Supabase team_members query skipped: {e}")
 
-    # Merge database and in-memory entries (deduplicated by id or email)
-    combined_talents = []
-    seen_ids = set()
-    for t in (db_talents + TALENT_PROFILES):
-        tid = str(t.get("id") or t.get("email"))
-        if tid and tid not in seen_ids:
-            seen_ids.add(tid)
-            combined_talents.append(t)
-
-    summary_list = []
-    for t in combined_talents:
-        talent_skills_lower = [s.lower() for s in t.get("primary_skills", [])]
-        
-        comp_score = 75
-        matched_skills = []
-        is_recommended_match = False
-        
-        if target_tokens:
-            matches = [token for token in target_tokens if any(token in s or s in token for s in talent_skills_lower)]
-            matched_skills = matches
-            if matches:
-                ratio = len(matches) / max(1, len(target_tokens))
-                comp_score = min(98, int(60 + ratio * 38))
-                if comp_score >= 75 or len(matches) >= 1:
-                    is_recommended_match = True
-            else:
-                comp_score = 55
-                is_recommended_match = False
-        else:
-            comp_score = t.get("compatibility_score", 90)
-            if comp_score >= 80:
-                is_recommended_match = True
-
-        details = t.get("details") or {}
-        summary_list.append({
+    out = []
+    for t in talents:
+        matched = _match(t.get("primary_skills", []), wanted) if wanted else []
+        score = int(round(100 * len(matched) / len(wanted))) if wanted else None
+        details = {k: t.get(k, "") for k in ("headline", "location", "experience_level", "availability", "email", "bio")}
+        details["compatibility_score"] = score
+        out.append({
             "id": t["id"],
-            "name": t["name"],
+            "name": t.get("name", "Member"),
             "primary_skills": t.get("primary_skills", []),
-            "compatibility_score": comp_score,
-            "is_recommended_match": is_recommended_match,
-            "matched_skills": matched_skills,
-            "details": {
-                "headline": details.get("headline") or t.get("headline", "Startup Generalist"),
-                "location": details.get("location") or t.get("location", "Pakistan"),
-                "experience_level": details.get("experience_level") or t.get("experience_level", "Mid-Level"),
-                "availability": details.get("availability") or t.get("availability", "Part-Time"),
-                "compatibility_score": comp_score,
-                "email": details.get("email") or t.get("email", ""),
-                "bio": details.get("bio") or t.get("bio", "")
-            }
+            "portfolio_url": t.get("portfolio_url", ""),
+            "created_at": t.get("created_at"),
+            "compatibility_score": score,
+            "is_recommended_match": bool(matched),
+            "matched_skills": matched,
+            "details": details,
+            "synthetic": bool(t.get("synthetic")),
+            "role": t.get("role"),
+            "years": t.get("years"),
+            "monthly_rate_pkr": t.get("monthly_rate_pkr"),
+            "equity": t.get("equity"),
         })
+    if wanted:
+        out.sort(key=lambda x: (x["compatibility_score"] or 0), reverse=True)
+    return {"talents": out, "total": len(out)}
 
-    summary_list.sort(key=lambda x: (x["is_recommended_match"], x["compatibility_score"]), reverse=True)
-    return {"talents": summary_list, "total": len(summary_list)}
 
 @router.post("/portal/team/profile/create")
 @router.post("/portal/team/register")
 @router.post("/team/register")
-def create_talent_profile(req: CreateTalentProfileRequest):
-    # Enforce strict 1-profile limit per user in backend
-    email_clean = (req.email or (req.details.email if req.details else "")).strip().lower()
-    if email_clean:
-        existing = next((t for t in TALENT_PROFILES if t.get("email", "").lower() == email_clean), None)
-        if existing:
-            return {"message": "You already have a registered profile. You can edit or delete it.", "profile": existing}
+def create_talent_profile(req: TalentProfileRequest, user: str = Depends(require_user)):
+    req.email = ensure_same_user(user, req.email or (req.details.email if req.details else ""))
+    entry = _talent_entry(str(uuid.uuid4()), req)
+    if not entry["email"]:
+        raise HTTPException(status_code=422, detail="An email is required so founders can reach you.")
+    existing = store.portal_list("talent", entry["email"])
+    if existing:
+        return {"message": "You already have a profile. You can edit or delete it.", "profile": existing[0]}
+    store.portal_put("talent", entry["id"], entry["email"], entry)
+    _mirror("team_members", "insert", {k: entry[k] for k in (
+        "id", "name", "headline", "primary_skills", "location", "experience_level", "availability", "email", "bio")})
+    return {"message": "Profile created.", "profile": entry}
 
-        if supabase:
-            try:
-                db_existing = supabase.table("team_members").select("*").eq("email", email_clean).execute()
-                if db_existing.data and len(db_existing.data) > 0:
-                    return {"message": "You already have a registered profile. You can edit or delete it.", "profile": db_existing.data[0]}
-            except Exception:
-                pass
-
-    talent_id = str(uuid.uuid4())
-    
-    # Resolve fields from either top-level or details payload
-    headline = req.headline or (req.details.headline if req.details else None) or "Startup Generalist"
-    location = req.location or (req.details.location if req.details else None) or "Pakistan"
-    experience_level = req.experience_level or (req.details.experience_level if req.details else None) or "Mid-Level"
-    availability = req.availability or (req.details.availability if req.details else None) or "Part-Time"
-    email = email_clean or req.email or (req.details.email if req.details else "")
-    bio = req.bio or (req.details.bio if req.details else None) or "Ready to contribute to promising ventures."
-    comp_score = (req.details.compatibility_score if req.details and req.details.compatibility_score else 92)
-
-    new_talent = {
-        "id": talent_id,
-        "name": req.name,
-        "primary_skills": req.primary_skills,
-        "headline": headline,
-        "location": location,
-        "experience_level": experience_level,
-        "availability": availability,
-        "compatibility_score": comp_score,
-        "email": email,
-        "bio": bio,
-        "created_at": datetime.now(timezone.utc).isoformat(),
-        "details": {
-            "headline": headline,
-            "location": location,
-            "experience_level": experience_level,
-            "availability": availability,
-            "compatibility_score": comp_score,
-            "email": email,
-            "bio": bio
-        }
-    }
-    TALENT_PROFILES.insert(0, new_talent)
-
-    # Persist correctly to 'team_members' (using primary_skills column)
-    try_supabase_insert("team_members", {
-        "id": talent_id,
-        "name": req.name,
-        "headline": headline,
-        "primary_skills": req.primary_skills,
-        "location": location,
-        "experience_level": experience_level,
-        "availability": availability,
-        "email": email,
-        "bio": bio,
-        "compatibility_score": comp_score
-    })
-
-    return {"message": "Skills profile added successfully!", "profile": new_talent}
 
 @router.put("/portal/team/profile/{profile_id}")
 @router.put("/team/profile/{profile_id}")
-def update_talent_profile(profile_id: str, req: CreateTalentProfileRequest):
-    """Updates an existing talent profile."""
-    headline = req.headline or (req.details.headline if req.details else None) or "Startup Generalist"
-    location = req.location or (req.details.location if req.details else None) or "Pakistan"
-    experience_level = req.experience_level or (req.details.experience_level if req.details else None) or "Mid-Level"
-    availability = req.availability or (req.details.availability if req.details else None) or "Part-Time"
-    email = req.email or (req.details.email if req.details else None) or ""
-    bio = req.bio or (req.details.bio if req.details else None) or "Ready to contribute."
-    comp_score = (req.details.compatibility_score if req.details and req.details.compatibility_score else 92)
+def update_talent_profile(profile_id: str, req: TalentProfileRequest, user: str = Depends(require_user)):
+    req.email = ensure_same_user(user, req.email or (req.details.email if req.details else ""))
+    current = _require_owner(store.portal_get("talent", profile_id), user, "profile")
+    entry = _talent_entry(profile_id, req, current.get("created_at"))
+    store.portal_put("talent", profile_id, entry["email"], entry)
+    _mirror("team_members", "update", {k: entry[k] for k in (
+        "name", "primary_skills", "headline", "location", "experience_level", "availability", "bio")}, profile_id)
+    return {"message": "Profile updated.", "profile": entry}
 
-    updated_talent = {
-        "id": profile_id,
-        "name": req.name,
-        "primary_skills": req.primary_skills,
-        "headline": headline,
-        "location": location,
-        "experience_level": experience_level,
-        "availability": availability,
-        "compatibility_score": comp_score,
-        "email": email,
-        "bio": bio,
-        "updated_at": datetime.now(timezone.utc).isoformat(),
-        "details": {
-            "headline": headline,
-            "location": location,
-            "experience_level": experience_level,
-            "availability": availability,
-            "compatibility_score": comp_score,
-            "email": email,
-            "bio": bio
-        }
-    }
-
-    target_idx = next((i for i, t in enumerate(TALENT_PROFILES) if t.get("id") == profile_id or t.get("email") == email), None)
-    if target_idx is not None:
-        TALENT_PROFILES[target_idx] = updated_talent
-    else:
-        TALENT_PROFILES.insert(0, updated_talent)
-
-    if supabase:
-        try:
-            update_data = {
-                "name": req.name,
-                "primary_skills": req.primary_skills,
-                "headline": headline,
-                "location": location,
-                "experience_level": experience_level,
-                "availability": availability,
-                "bio": bio
-            }
-            if _is_valid_uuid(profile_id):
-                supabase.table("team_members").update(update_data).eq("id", profile_id).execute()
-            elif email:
-                supabase.table("team_members").update(update_data).eq("email", email.strip().lower()).execute()
-        except Exception as e:
-            logger.warning(f"Error updating team_members in Supabase: {e}")
-
-    return {"message": "Profile updated successfully!", "profile": updated_talent}
 
 @router.delete("/portal/team/profile/{profile_id}")
 @router.delete("/team/profile/{profile_id}")
-def delete_talent_profile(profile_id: str):
-    """Deletes a talent profile."""
-    global TALENT_PROFILES
-    TALENT_PROFILES = [t for t in TALENT_PROFILES if t.get("id") != profile_id]
+def delete_talent_profile(profile_id: str, user: str = Depends(require_user)):
+    _require_owner(store.portal_get("talent", profile_id), user, "profile")
+    store.portal_delete("talent", profile_id)
+    _mirror("team_members", "delete", row_id=profile_id)
+    return {"message": "Profile deleted.", "id": profile_id}
 
-    if supabase and _is_valid_uuid(profile_id):
-        try:
-            supabase.table("team_members").delete().eq("id", profile_id).execute()
-        except Exception:
-            pass
 
-    return {"message": "Profile deleted successfully!", "id": profile_id}
+# --- Fit scoring, pitch simulation and team planning -----------------------------
 
+class ReportPayload(BaseModel):
+    report: Dict[str, Any]
+    ask_usd: Optional[float] = Field(default=None, ge=0, le=1_000_000_000)
+
+
+class EvaluateRequest(ReportPayload):
+    investor_id: str = Field(..., min_length=1, max_length=80)
+
+
+def _check_report(report: Dict[str, Any]) -> Dict[str, Any]:
+    if not isinstance(report, dict) or not isinstance(report.get("metrics"), dict):
+        raise HTTPException(status_code=422, detail="Attach a full report (with its metrics) to score investor fit.")
+    return report
+
+
+@router.post("/portal/investor/matches")
+def investor_matches(req: ReportPayload, user: str = Depends(require_user)):
+    """Ranks every investor in the directory by how well they fit this report."""
+    facts = network.report_facts(_check_report(req.report), req.ask_usd)
+    investors = _visible(store.portal_list("investor"), user)
+    by_id = {i["id"]: _public_investor(i, user) for i in investors}
+    ranked = [r | {"investor": by_id[r["investor_id"]]} for r in network.rank(investors, facts) if r["investor_id"] in by_id]
+    return {
+        "ask_usd": round(facts["ask_usd"]),
+        "score": round(facts["score"]),
+        "sector": facts["sector"],
+        "matches": ranked,
+    }
+
+
+@router.post("/portal/investor/evaluate")
+def evaluate_pitch(req: EvaluateRequest, user: str = Depends(require_user)):
+    """Simulates how one investor would respond to this report: fit, questions and indicative terms."""
+    investor = store.portal_get("investor", req.investor_id)
+    if not investor:
+        raise HTTPException(status_code=404, detail="That investor is no longer listed.")
+    investor = network.normalize_investor(investor)
+    facts = network.report_facts(_check_report(req.report), req.ask_usd)
+    return network.evaluate(investor, facts) | {"investor": _public_investor(investor, user)}
+
+
+@router.post("/portal/team/plan")
+def plan_team(req: ReportPayload, user: str = Depends(require_user)):
+    """Recommends the first hires for this report, matched against the talent network."""
+    return network.team_plan(_check_report(req.report), _visible(store.portal_list("talent"), user))
+
+
+@router.get("/portal/network/meta")
+def network_meta(user: str = Depends(require_user)):
+    return {"investor_categories": network.CATEGORIES}

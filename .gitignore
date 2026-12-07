@@ -4,6 +4,9 @@
 backend/.env
 backend/.env.*
 frontend/.env*
+!.env.example
+!backend/.env.example
+!frontend/.env.example
 
 # Python / Backend
 venv/
@@ -33,3 +36,6 @@ yarn-error.log*
 # OS / Misc
 .DS_Store
 Thumbs.db
+
+# Local SQLite store
+backend/data/

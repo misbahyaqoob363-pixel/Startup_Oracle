@@ -1,472 +1,252 @@
-// frontend/src/app/settings/page.tsx
 "use client";
 
-import React, { useState, useEffect } from "react";
-import Link from "next/link";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useAuth } from "@/context/AuthContext";
-import ThemeToggle from "@/components/ThemeToggle";
-import { IdeaAnalysisReport } from "@/types";
+import { homeFor, useAuth } from "@/context/AuthContext";
+import { API_BASE, ApiError, getServerStatus, type ServerStatus } from "@/lib/api";
+import { fetchProfile, getProfile, updateProfile, type UserProfile } from "@/lib/profile";
+import { COMPANY_STAGES, SECTORS } from "@/lib/taxonomy";
+import { googleSignInEnabled } from "@/lib/supabase";
+import { Avatar, Badge, Field, Icon, Modal, Notice, PageHeader, Spinner, useToast } from "@/components/ui";
 
-interface UserProfileData {
-  name: string;
-  email: string;
-  title: string;
-  location: string;
-  avatar_url: string;
-  bio: string;
+type Theme = "light" | "dark" | "system";
+type Role = "entrepreneur" | "investor" | "team";
+
+const ROLE_LABEL: Record<Role, string> = { entrepreneur: "Founder", investor: "Investor", team: "Talent" };
+
+function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
+  return (
+    <section className="grid gap-4 border-t border-line py-8 first:border-0 first:pt-0 md:grid-cols-[260px_minmax(0,1fr)] md:gap-12">
+      <div>
+        <h2 className="text-[15px] font-medium text-ink">{title}</h2>
+        {description && <p className="mt-1 text-[13px] leading-relaxed text-ink-3">{description}</p>}
+      </div>
+      <div>{children}</div>
+    </section>
+  );
 }
 
 export default function SettingsPage() {
   const router = useRouter();
-  const { user, role, isLoading: isAuthLoading, logoutUser } = useAuth();
-  const [activeTab, setActiveTab] = useState<"ideas" | "profile">("ideas");
-  const [savedReports, setSavedReports] = useState<IdeaAnalysisReport[]>([]);
-  const [isLoadingReports, setIsLoadingReports] = useState(false);
+  const toast = useToast();
+  const { user, role, setUserRole, logoutUser } = useAuth();
+  const email = user?.email || "";
+  const [profile, setProfile] = useState<UserProfile>({});
+  const [saving, setSaving] = useState(false);
+  const [theme, setTheme] = useState<Theme>("system");
+  const [server, setServer] = useState<ServerStatus | null | "down">(null);
+  const [pendingRole, setPendingRole] = useState<Role | null>(null);
+  const [roleBusy, setRoleBusy] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
 
-  // Profile Edit State
-  const [profile, setProfile] = useState<UserProfileData>({
-    name: "",
-    email: "",
-    title: "",
-    location: "Pakistan",
-    avatar_url: "",
-    bio: "",
-  });
-  const [isSavingProfile, setIsSavingProfile] = useState(false);
-  const [profileSaveSuccess, setProfileSaveSuccess] = useState(false);
-
-  const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
-
-  // Load User Profile & Reports
   useEffect(() => {
-    if (!isAuthLoading && !user) {
-      router.push("/login");
-      return;
+    if (email) {
+      setProfile(getProfile(email));
+      fetchProfile(email).then(setProfile).catch(() => {});
     }
+    setTheme((localStorage.getItem("so-theme") as Theme) || "system");
+    getServerStatus().then(setServer).catch(() => setServer("down"));
+  }, [email]);
 
-    if (user?.email) {
-      const email = user.email.toLowerCase();
-      // Load cached profile
-      const localProfile = localStorage.getItem(`oracle_profile_${email}`);
-      if (localProfile) {
-        try {
-          setProfile(JSON.parse(localProfile));
-        } catch {}
-      } else {
-        setProfile({
-          name: email.split("@")[0].replace(/[._-]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
-          email: email,
-          title: role === "investor" ? "Angel Investor" : role === "team" ? "Startup Operator" : "Founder",
-          location: "Pakistan",
-          avatar_url: localStorage.getItem(`oracle_avatar_${email}`) || "",
-          bio: "Building and backing visionary ventures across regional markets.",
-        });
-      }
-
-      // Fetch saved reports from API and localStorage
-      fetchReports(email);
-    }
-  }, [user, isAuthLoading, role, router]);
-
-  const fetchReports = async (email: string) => {
-    setIsLoadingReports(true);
-    let list: IdeaAnalysisReport[] = [];
-
-    // 1. Fetch from localStorage first
-    try {
-      const localKey = `oracle_saved_reports_${email}`;
-      const savedLocal = localStorage.getItem(localKey);
-      if (savedLocal) {
-        list = JSON.parse(savedLocal);
-      }
-      
-      const singleReport = localStorage.getItem(`oracle_report_${email}`);
-      if (singleReport) {
-        const parsed = JSON.parse(singleReport);
-        if (parsed?.name && !list.some((r) => r.name === parsed.name)) {
-          list.unshift(parsed);
-        }
-      }
-    } catch {}
-
-    // 2. Fetch from backend
-    try {
-      const res = await fetch(`${API_BASE}/predict/user-reports?email=${encodeURIComponent(email)}`);
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.reports)) {
-          const seenNames = new Set(list.map((r) => r.name));
-          for (const rep of data.reports) {
-            if (rep?.name && !seenNames.has(rep.name)) {
-              seenNames.add(rep.name);
-              list.push(rep);
-            }
-          }
-        }
-      }
-    } catch {}
-
-    setSavedReports(list);
-    setIsLoadingReports(false);
+  const applyTheme = (t: Theme) => {
+    setTheme(t);
+    const resolved = t === "system" ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : t;
+    document.documentElement.setAttribute("data-theme", resolved);
+    if (t === "system") localStorage.removeItem("so-theme");
+    else localStorage.setItem("so-theme", t);
+    window.dispatchEvent(new Event("so-theme-changed"));
   };
 
-  const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !user?.email) return;
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result as string;
-      setProfile((prev) => ({ ...prev, avatar_url: result }));
-      localStorage.setItem(`oracle_avatar_${user.email.toLowerCase()}`, result);
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const saveProfileForm = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user?.email) return;
-
-    setIsSavingProfile(true);
-    const email = user.email.toLowerCase();
-    localStorage.setItem(`oracle_profile_${email}`, JSON.stringify(profile));
-    if (profile.avatar_url) {
-      localStorage.setItem(`oracle_avatar_${email}`, profile.avatar_url);
+    setSaving(true);
+    try {
+      setProfile(await updateProfile(email, { ...profile, onboarded: true }));
+      toast("Profile saved", "positive");
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : "Couldn’t save your profile", "danger");
+    } finally {
+      setSaving(false);
     }
+  };
+  const setP = (k: keyof UserProfile) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+    setProfile((p) => ({ ...p, [k]: e.target.value }));
 
-    setTimeout(() => {
-      setIsSavingProfile(false);
-      setProfileSaveSuccess(true);
-      setTimeout(() => setProfileSaveSuccess(false), 2500);
-    }, 400);
+  const changeRole = async () => {
+    if (!pendingRole) return;
+    setRoleBusy(true);
+    try {
+      await setUserRole(pendingRole);
+      toast(`Switched to the ${ROLE_LABEL[pendingRole]} workspace`, "positive");
+      setPendingRole(null);
+      router.push(homeFor(pendingRole));
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Couldn’t switch roles", "danger");
+    } finally {
+      setRoleBusy(false);
+    }
   };
 
-  const openReport = (rep: IdeaAnalysisReport) => {
-    if (!user?.email) return;
-    const email = user.email.toLowerCase();
-    localStorage.setItem(`oracle_report_${email}`, JSON.stringify(rep));
-    localStorage.setItem("latest_oracle_report", JSON.stringify(rep));
-    localStorage.setItem("latest_oracle_report_user", email);
-    router.push("/analysis");
+  const clearLocal = () => {
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith("so_") && k !== "so_session")
+      .forEach((k) => localStorage.removeItem(k));
+    window.dispatchEvent(new Event("so-reports-changed"));
+    setConfirmClear(false);
+    toast("Local data cleared. Saved reports reload from the server.");
   };
+
+  const caps = server && server !== "down" ? server.capabilities : undefined;
 
   return (
-    <div className="min-h-screen flex flex-col font-sans w-full items-center" style={{ color: "var(--text)" }}>
-      <main className="flex-1 max-w-5xl w-full mx-auto p-4 sm:p-8 space-y-6">
-        
-        {/* Header Banner */}
-        <div
-          className="glass-panel rounded-3xl p-6 sm:p-8 space-y-4 shadow-xl rise"
-          style={{ background: "var(--surface)", borderColor: "var(--border)" }}
-        >
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-            <div className="space-y-1">
-              <span className="text-[10px] font-mono uppercase tracking-widest font-bold" style={{ color: "var(--accent-text)" }}>
-                ACCOUNT & VENTURE PREFERENCES
-              </span>
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight" style={{ color: "var(--text)" }}>
-                Platform Settings
-              </h1>
-              <p className="text-xs sm:text-sm" style={{ color: "var(--muted)" }}>
-                Manage your user profile, personal avatar, and review all saved startup feasibility analyses.
-              </p>
+    <main className="page py-8 lg:py-10">
+      <PageHeader eyebrow="Settings" title="Settings" description="Your profile, appearance and account." />
+
+      <div className="card mt-8 p-6 sm:p-8">
+        <Section title="Profile" description="Pre-fills investor intros, listings and your talent or investor profile. Saved to your account.">
+          <form onSubmit={saveProfileForm} className="space-y-5">
+            <div className="flex items-center gap-4 rounded-2xl border border-line bg-surface-2/50 p-4">
+              <Avatar name={profile.full_name || email} size={52} />
+              <div className="min-w-0">
+                <div className="truncate text-[16px] font-medium text-ink">{profile.full_name || "Add your name"}</div>
+                <div className="truncate text-[13px] text-ink-3">{[profile.title, profile.company, profile.city].filter(Boolean).join(" · ") || email}</div>
+              </div>
+              {profile.updated_at && <div className="ml-auto hidden text-[12px] text-ink-3 sm:block">Updated {new Date(profile.updated_at).toLocaleDateString()}</div>}
             </div>
-
-            <div className="flex items-center gap-2">
-              <ThemeToggle />
-              <button
-                onClick={logoutUser}
-                className="px-4 py-2 border rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5"
-                style={{ borderColor: "var(--danger)", color: "var(--danger)", background: "var(--danger-soft)" }}
-              >
-                <span>Sign Out</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Navigation Pill Switcher */}
-          <div className="flex items-center gap-2 pt-2 border-t" style={{ borderColor: "var(--border)" }}>
-            <button
-              onClick={() => setActiveTab("ideas")}
-              className={`px-5 py-2.5 rounded-xl text-xs font-bold font-mono transition cursor-pointer ${
-                activeTab === "ideas" ? "gradient-mint-btn shadow-md" : "glass-panel-interactive border"
-              }`}
-              style={{
-                color: activeTab === "ideas" ? "var(--on-accent)" : "var(--text)",
-                borderColor: "var(--border)",
-              }}
-            >
-              📊 My Analyzed Ideas ({savedReports.length})
-            </button>
-
-            <button
-              onClick={() => setActiveTab("profile")}
-              className={`px-5 py-2.5 rounded-xl text-xs font-bold font-mono transition cursor-pointer ${
-                activeTab === "profile" ? "gradient-mint-btn shadow-md" : "glass-panel-interactive border"
-              }`}
-              style={{
-                color: activeTab === "profile" ? "var(--on-accent)" : "var(--text)",
-                borderColor: "var(--border)",
-              }}
-            >
-              👤 My Profile
-            </button>
-          </div>
-        </div>
-
-        {/* TAB 1: MY ANALYZED IDEAS */}
-        {activeTab === "ideas" && (
-          <div className="space-y-4 rise">
-            <div className="flex justify-between items-center px-1">
-              <h2 className="text-sm font-bold uppercase tracking-wider font-mono" style={{ color: "var(--text)" }}>
-                Saved Feasibility Analyses
-              </h2>
-              <Link
-                href="/"
-                className="text-xs font-bold transition hover:underline"
-                style={{ color: "var(--accent-text)" }}
-              >
-                + Analyze New Idea
-              </Link>
-            </div>
-
-            {isLoadingReports ? (
-              <div className="p-12 text-center text-xs font-mono" style={{ color: "var(--muted)" }}>
-                Loading saved reports...
-              </div>
-            ) : savedReports.length === 0 ? (
-              <div
-                className="glass-panel p-10 rounded-3xl text-center space-y-4 border shadow-sm"
-                style={{ background: "var(--surface)", borderColor: "var(--border)" }}
-              >
-                <span className="text-3xl block">📋</span>
-                <div className="space-y-1">
-                  <h3 className="text-base font-bold" style={{ color: "var(--text)" }}>No Analyzed Ideas Found</h3>
-                  <p className="text-xs max-w-md mx-auto" style={{ color: "var(--muted)" }}>
-                    Every startup idea you validate through the analysis engine will be permanently archived here for instant review.
-                  </p>
-                </div>
-                <Link
-                  href="/"
-                  className="inline-flex items-center gap-2 px-6 py-3 gradient-mint-btn font-extrabold rounded-xl text-xs transition cursor-pointer"
-                >
-                  <span>⚡ Analyze Your First Idea</span>
-                </Link>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {savedReports.map((rep, idx) => {
-                  const score = Math.round((rep.feasibility_score || rep.metrics?.feasibility_score || 0.5) * 100);
-                  return (
-                    <div
-                      key={idx}
-                      className="glass-panel-interactive rounded-2xl p-5 border space-y-3 flex flex-col justify-between"
-                      style={{ background: "var(--surface)", borderColor: "var(--border)" }}
-                    >
-                      <div className="space-y-2">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-3">
-                            {rep.logo_url ? (
-                              <img src={rep.logo_url} alt="" className="w-10 h-10 rounded-xl shadow-xs shrink-0" />
-                            ) : (
-                              <div
-                                className="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-xs"
-                                style={{ background: "var(--accent-soft)", color: "var(--accent-text)" }}
-                              >
-                                {rep.name.substring(0, 2).toUpperCase()}
-                              </div>
-                            )}
-                            <div>
-                              <h3 className="font-bold text-sm" style={{ color: "var(--text)" }}>{rep.name}</h3>
-                              <span className="text-[11px] font-mono block truncate max-w-xs" style={{ color: "var(--muted)" }}>
-                                {rep.detected_sector} · {rep.target_location || "Pakistan"}
-                              </span>
-                            </div>
-                          </div>
-
-                          <span
-                            className="text-[11px] font-mono px-2.5 py-0.5 rounded-full font-bold border shrink-0"
-                            style={{
-                              color: score >= 65 ? "var(--success)" : score >= 45 ? "var(--warning)" : "var(--danger)",
-                              background: score >= 65 ? "var(--success-soft)" : score >= 45 ? "var(--warning-soft)" : "var(--danger-soft)",
-                              borderColor: score >= 65 ? "var(--success)" : score >= 45 ? "var(--warning)" : "var(--danger)",
-                            }}
-                          >
-                            {score}% Viability
-                          </span>
-                        </div>
-
-                        <p className="text-xs line-clamp-2" style={{ color: "var(--muted)" }}>
-                          {rep.tagline || rep.plain_english_summary || "Full business plan and feasibility analysis."}
-                        </p>
-                      </div>
-
-                      <div className="pt-2 border-t flex items-center justify-between" style={{ borderColor: "var(--border)" }}>
-                        <span className="text-[11px] font-mono" style={{ color: "var(--muted)" }}>
-                          Break-even: {rep.metrics?.breakeven_months || "12 months"}
-                        </span>
-                        <button
-                          onClick={() => openReport(rep)}
-                          className="px-4 py-1.5 gradient-mint-btn font-bold rounded-xl text-xs transition cursor-pointer"
-                        >
-                          View Report →
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* TAB 2: MY PROFILE (WITH PICTURE UPLOAD & DETAILS EDIT) */}
-        {activeTab === "profile" && (
-          <form onSubmit={handleSaveProfile} className="space-y-6 rise">
-            <div
-              className="glass-panel rounded-3xl p-6 sm:p-8 space-y-6 border shadow-xl"
-              style={{ background: "var(--surface)", borderColor: "var(--border)" }}
-            >
-              <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6 border-b pb-6" style={{ borderColor: "var(--border)" }}>
-                {/* Avatar Display & Upload */}
-                <div className="relative group shrink-0">
-                  <div
-                    className="w-24 h-24 rounded-2xl overflow-hidden flex items-center justify-center font-bold text-2xl border shadow-md relative"
-                    style={{
-                      background: "linear-gradient(135deg, var(--btn-from), var(--btn-to))",
-                      borderColor: "var(--border)",
-                      color: "var(--on-accent)",
-                    }}
-                  >
-                    {profile.avatar_url ? (
-                      <img src={profile.avatar_url} alt="Profile" className="w-full h-full object-cover" />
-                    ) : (
-                      <span>{profile.name.charAt(0).toUpperCase() || "U"}</span>
-                    )}
-                  </div>
-                  <label
-                    htmlFor="avatar-file-input"
-                    className="absolute inset-0 bg-black/60 rounded-2xl opacity-0 group-hover:opacity-100 transition flex flex-col items-center justify-center text-[10px] text-white font-mono cursor-pointer"
-                  >
-                    <span>📷 Upload</span>
-                    <span>Photo</span>
-                  </label>
-                  <input
-                    id="avatar-file-input"
-                    type="file"
-                    accept="image/*"
-                    onChange={handleAvatarUpload}
-                    className="hidden"
-                  />
-                </div>
-
-                <div className="space-y-1 text-center sm:text-left flex-1">
-                  <h3 className="text-lg font-black" style={{ color: "var(--text)" }}>
-                    {profile.name || "Your Name"}
-                  </h3>
-                  <p className="text-xs font-mono" style={{ color: "var(--accent-text)" }}>
-                    {profile.title} · {profile.location}
-                  </p>
-                  <p className="text-xs" style={{ color: "var(--muted)" }}>
-                    {profile.email}
-                  </p>
-                  <p className="text-[11px] pt-1" style={{ color: "var(--muted)" }}>
-                    Click on the profile photo to upload a custom image (JPG, PNG). Changes sync instantly across the side navigation.
-                  </p>
-                </div>
-              </div>
-
-              {/* Form Input Fields */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                <div>
-                  <label className="block font-semibold mb-1" style={{ color: "var(--text)" }}>Full Name *</label>
-                  <input
-                    type="text"
-                    required
-                    value={profile.name}
-                    onChange={(e) => setProfile({ ...profile, name: e.target.value })}
-                    className="w-full glass-input rounded-xl px-4 py-2.5 outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold mb-1" style={{ color: "var(--text)" }}>Email Address</label>
-                  <input
-                    type="email"
-                    disabled
-                    value={profile.email}
-                    className="w-full glass-input rounded-xl px-4 py-2.5 outline-none opacity-60"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold mb-1" style={{ color: "var(--text)" }}>Headline / Title *</label>
-                  <input
-                    type="text"
-                    required
-                    value={profile.title}
-                    onChange={(e) => setProfile({ ...profile, title: e.target.value })}
-                    placeholder="e.g. Fintech Angel Investor / Co-founder"
-                    className="w-full glass-input rounded-xl px-4 py-2.5 outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold mb-1" style={{ color: "var(--text)" }}>Location *</label>
-                  <input
-                    type="text"
-                    required
-                    value={profile.location}
-                    onChange={(e) => setProfile({ ...profile, location: e.target.value })}
-                    placeholder="e.g. Lahore / Islamabad"
-                    className="w-full glass-input rounded-xl px-4 py-2.5 outline-none"
-                  />
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block font-semibold mb-1" style={{ color: "var(--text)" }}>Professional Bio</label>
-                  <textarea
-                    rows={3}
-                    value={profile.bio}
-                    onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
-                    placeholder="Brief overview of your experience, sector interests, or background..."
-                    className="w-full glass-input rounded-xl p-3 outline-none resize-none"
-                  />
-                </div>
-              </div>
-
-              {/* Save Feedback */}
-              {profileSaveSuccess && (
-                <div
-                  className="p-3 border rounded-xl text-xs flex items-center gap-2"
-                  style={{ background: "var(--success-soft)", borderColor: "var(--success)", color: "var(--success)" }}
-                >
-                  <span className="font-bold">✓</span>
-                  <span>Profile updated successfully!</span>
-                </div>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <Field label="Full name" htmlFor="p-name"><input id="p-name" className="field" value={profile.full_name || ""} onChange={setP("full_name")} /></Field>
+              <Field label="Title" htmlFor="p-title" optional><input id="p-title" className="field" value={profile.title || ""} onChange={setP("title")} placeholder="Founder & CEO" /></Field>
+              <Field label={role === "investor" ? "Firm" : "Company"} htmlFor="p-company" optional><input id="p-company" className="field" value={profile.company || ""} onChange={setP("company")} /></Field>
+              {role !== "investor" && role !== "team" && (
+                <>
+                  <Field label="Company stage" htmlFor="p-stage" optional>
+                    <select id="p-stage" className="field" value={profile.company_stage || ""} onChange={setP("company_stage")}>
+                      <option value="">Not set</option>{COMPANY_STAGES.map((s) => <option key={s}>{s}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Sector" htmlFor="p-sector" optional>
+                    <select id="p-sector" className="field" value={profile.sector || ""} onChange={setP("sector")}>
+                      <option value="">Not set</option>{SECTORS.map((s) => <option key={s}>{s}</option>)}
+                    </select>
+                  </Field>
+                </>
               )}
-
-              <div className="flex justify-end pt-2">
-                <button
-                  type="submit"
-                  disabled={isSavingProfile}
-                  className="px-6 py-3 gradient-mint-btn font-extrabold rounded-xl text-xs transition cursor-pointer"
-                >
-                  {isSavingProfile ? "Saving Profile..." : "Save Profile Changes"}
-                </button>
-              </div>
-
+              <Field label="City" htmlFor="p-city" optional><input id="p-city" className="field" value={profile.city || ""} onChange={setP("city")} /></Field>
+              <Field label="Country" htmlFor="p-country" optional><input id="p-country" className="field" value={profile.country || ""} onChange={setP("country")} /></Field>
+              <Field label="LinkedIn" htmlFor="p-li" optional><input id="p-li" className="field" value={profile.linkedin || ""} onChange={setP("linkedin")} placeholder="linkedin.com/in/you" /></Field>
+              <Field label="Website" htmlFor="p-web" optional><input id="p-web" className="field" value={profile.website || ""} onChange={setP("website")} /></Field>
+              <Field label="Phone" htmlFor="p-phone" optional><input id="p-phone" className="field" value={profile.phone || ""} onChange={setP("phone")} inputMode="tel" /></Field>
+            </div>
+            <Field label="Bio" htmlFor="p-bio" optional><textarea id="p-bio" className="field min-h-[80px]" value={profile.bio || ""} onChange={setP("bio")} maxLength={600} /></Field>
+            {role !== "investor" && role !== "team" && (
+              <Field label="The decision you’re working on" htmlFor="p-goal" optional><textarea id="p-goal" className="field min-h-[64px]" value={profile.goal || ""} onChange={setP("goal")} maxLength={400} /></Field>
+            )}
+            <div className="flex flex-wrap items-center gap-3">
+              <button className="btn btn-primary" disabled={saving}>{saving && <Spinner size={15} />} Save profile</button>
+              {(role === "investor" || role === "team") && (
+                <span className="text-[12.5px] text-ink-3">Your public {role === "investor" ? "investor" : "talent"} card is edited on the {role === "investor" ? "Investors" : "Talent"} page.</span>
+              )}
             </div>
           </form>
-        )}
+        </Section>
 
-      </main>
+        <Section title="Appearance" description="Choose a theme or follow your device.">
+          <div className="grid grid-cols-3 gap-3" role="radiogroup" aria-label="Theme">
+            {(["light", "dark", "system"] as Theme[]).map((t) => (
+              <button
+                key={t}
+                role="radio"
+                aria-checked={theme === t}
+                onClick={() => applyTheme(t)}
+                className={`rounded-2xl border p-3 text-left transition-all ${theme === t ? "border-accent ring-1 ring-accent" : "border-line hover:-translate-y-0.5 hover:border-line-strong"}`}
+              >
+                <div className={`relative h-16 overflow-hidden rounded-xl border border-line ${t === "light" ? "bg-[#f5f5f7]" : t === "dark" ? "bg-[#0b0b0d]" : "bg-[linear-gradient(105deg,#f5f5f7_50%,#0b0b0d_50%)]"}`}>
+                  <span className={`absolute left-2 top-2 bottom-2 w-6 rounded-md ${t === "dark" ? "bg-white/10" : "bg-black/[0.06]"}`} />
+                  <span className={`absolute left-10 right-3 top-2.5 h-2 rounded-full ${t === "dark" ? "bg-white/20" : "bg-black/10"}`} />
+                  <span className="absolute bottom-2.5 left-10 h-3 w-10 rounded-full bg-[#0a84ff]" />
+                </div>
+                <div className="mt-2 flex items-center gap-1.5 text-[13px] font-medium capitalize text-ink">
+                  <Icon name={t === "light" ? "sun" : t === "dark" ? "moon" : "sliders"} size={14} /> {t}
+                </div>
+              </button>
+            ))}
+          </div>
+        </Section>
 
-      {/* Footer */}
-      <footer className="py-4 text-center text-xs font-mono" style={{ color: "var(--muted)" }}>
-        Startup Oracle System Settings · FYP 2026
-      </footer>
-    </div>
+        <Section title="Account" description="Your workspace changes with your role. Your reports and profiles are kept when you switch.">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between rounded-xl border border-line px-4 py-3">
+              <div>
+                <div className="text-[12.5px] text-ink-3">Signed in as</div>
+                <div className="text-[14px] font-medium text-ink">{email}</div>
+              </div>
+              <Badge tone="info">{ROLE_LABEL[(role || "entrepreneur") as Role]}</Badge>
+            </div>
+            <div>
+              <div className="mb-2 text-[13px] font-medium text-ink">Switch workspace</div>
+              <div className="flex flex-wrap gap-2">
+                {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
+                  <button key={r} className="btn btn-secondary btn-sm" disabled={r === role} onClick={() => setPendingRole(r)}>
+                    {ROLE_LABEL[r]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2 border-t border-line pt-4">
+              <button className="btn btn-secondary btn-sm" onClick={() => setConfirmClear(true)}><Icon name="trash" size={14} /> Clear data on this device</button>
+              <button className="btn btn-ghost btn-sm text-danger" onClick={logoutUser}><Icon name="logout" size={14} /> Sign out</button>
+            </div>
+          </div>
+        </Section>
+
+        <Section title="Service status" description="What this server can do right now.">
+          {server === null ? (
+            <Spinner />
+          ) : server === "down" ? (
+            <Notice tone="danger" title="Server unreachable">Can’t reach {API_BASE}. Analyses and saving won’t work until it’s back.</Notice>
+          ) : (
+            <ul className="divide-y divide-line rounded-xl border border-line">
+              {[
+                ["AI-written analysis", caps?.llm, "Reports use a language model for the business plan and risks.", "Reports use the built-in sector playbooks instead of an AI model."],
+                ["Live web research", caps?.live_research, "Recent sources are pulled in for each analysis.", "Analyses use the built-in dataset only."],
+                ["Cloud database", caps?.supabase, "Data is mirrored to Supabase.", "Data is stored in the server’s local database."],
+                ["Google sign-in", googleSignInEnabled, "Available on the sign-in page.", "Email and password only."],
+              ].map(([label, on, yes, no]) => (
+                <li key={String(label)} className="flex items-start justify-between gap-4 px-4 py-3">
+                  <div>
+                    <div className="text-[13.5px] font-medium text-ink">{label}</div>
+                    <div className="text-[12.5px] text-ink-3">{on ? yes : no}</div>
+                  </div>
+                  <Badge tone={on ? "positive" : "neutral"} dot>{on ? "On" : "Off"}</Badge>
+                </li>
+              ))}
+              <li className="px-4 py-3 text-[12px] text-ink-3">API {API_BASE} · version {server.version}</li>
+            </ul>
+          )}
+        </Section>
+      </div>
+
+      <Modal
+        open={!!pendingRole}
+        onClose={() => setPendingRole(null)}
+        title={pendingRole ? `Switch to the ${ROLE_LABEL[pendingRole]} workspace?` : ""}
+        description="Navigation and your home page will change. Nothing is deleted."
+        size="sm"
+        footer={<><button className="btn btn-secondary" onClick={() => setPendingRole(null)}>Cancel</button><button className="btn btn-primary" onClick={changeRole} disabled={roleBusy}>{roleBusy && <Spinner size={15} />} Switch</button></>}
+      >
+        <p className="text-[13px] text-ink-2">You can switch back at any time from Settings.</p>
+      </Modal>
+
+      <Modal
+        open={confirmClear}
+        onClose={() => setConfirmClear(false)}
+        title="Clear data on this device?"
+        description="Removes cached reports, action-plan checkmarks, decision-lab runs and your local profile from this browser."
+        size="sm"
+        footer={<><button className="btn btn-secondary" onClick={() => setConfirmClear(false)}>Cancel</button><button className="btn btn-danger" onClick={clearLocal}>Clear</button></>}
+      >
+        <p className="text-[13px] text-ink-2">Reports saved to your account stay on the server and reload next time.</p>
+      </Modal>
+    </main>
   );
 }

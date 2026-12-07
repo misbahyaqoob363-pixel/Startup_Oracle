@@ -1,5 +1,5 @@
 # backend/app/routes/predict.py
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field, field_validator, AliasChoices
 from typing import List, Optional, Dict, Any, Set
 from enum import Enum
@@ -12,28 +12,39 @@ import httpx
 from app.config import settings
 from app.routes.rag import get_similar_startups, StartupQueryRequest, PRELOADED_KB
 from app.engine import (
-    parse_user_budget_usd,
+    parse_budget_details,
+    is_pakistan_location,
+    detect_industry,
+    evaluate_decision_verdict,
     run_deterministic_financial_engine,
     calculate_top_sensitive_assumptions
 )
 from app.agent import run_external_research_agent
+from app.offline import build_offline_synthesis, offline_summary
+from app import store
+from app.security import ensure_same_user, optional_user, require_user
+from datetime import datetime, timezone
 import uuid
 
 router = APIRouter(prefix="/predict", tags=["Prediction & Synthesis"])
 
-# In-memory store for shared public reports (indexed by report ID)
-SHARED_PUBLIC_REPORTS: Dict[str, Dict[str, Any]] = {}
-
-# In-memory store for saved user reports (fallback if Supabase is offline): user_email -> list of reports
-SAVED_REPORTS_STORE: Dict[str, List[Dict[str, Any]]] = {}
-
 class SaveReportRequest(BaseModel):
-    email: str
+    email: Optional[str] = None
     report: Dict[str, Any]
 
 class ShareToggleRequest(BaseModel):
     is_public: bool
     report_data: Optional[Dict[str, Any]] = None
+    share_id: Optional[str] = None
+
+class DeleteReportRequest(BaseModel):
+    email: Optional[str] = None
+    analysis_id: str
+
+class PublishRequest(BaseModel):
+    report: Dict[str, Any]
+    founder_name: str = Field(..., min_length=2, max_length=80)
+    founder_email: Optional[str] = None
 
 class IndustryEnum(str, Enum):
     TECHNOLOGY = "Technology"
@@ -136,6 +147,11 @@ class IdeaAnalysisResponse(BaseModel):
     retrieved_precedents: List[dict]
     dataset_grounding_summary: Dict[str, Any]
     consistency_passed: bool
+    analysis_id: Optional[str] = None
+    created_at: Optional[str] = None
+    synthesis_mode: str = "llm"
+    decision_verdict: Optional[Dict[str, Any]] = None
+    input: Optional[Dict[str, Any]] = None
 
 def build_vector_logo(name: str, industry: str = "Technology", brand_color: str = "#10b981") -> str:
     words = name.strip().split()
@@ -416,11 +432,12 @@ Return valid JSON adhering strictly to this format:
 
 @router.post("/analyze", response_model=IdeaAnalysisResponse)
 @router.post("/report", response_model=IdeaAnalysisResponse)
-async def analyze_startup_idea(req: IdeaAnalysisRequest):
+async def analyze_startup_idea(req: IdeaAnalysisRequest, user: Optional[str] = Depends(optional_user)):
     user_pitch = req.idea.strip()
     target_loc = req.location or "Pakistan"
-    is_pk = "pak" in target_loc.lower()
-    target_industry_name = req.industry.value if req.industry else "Technology"
+    is_pk = is_pakistan_location(target_loc)
+    industry_was_detected = req.industry is None or req.industry == IndustryEnum.OTHER
+    target_industry_name = detect_industry(user_pitch) if industry_was_detected else req.industry.value
 
     # Step 1: Dataset RAG Precedent Retrieval
     rag_req = StartupQueryRequest(
@@ -450,18 +467,21 @@ async def analyze_startup_idea(req: IdeaAnalysisRequest):
     # Step 3: Synthesis Prompt & LLM Gateway
     prompt = build_universal_prompt(req, fail_themes)
     parsed = await call_llm_gateway(prompt)
-
+    synthesis_mode = "llm"
     if not parsed:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="AI engine busy. Please wait 5 seconds and try again."
+        # No LLM configured or reachable: fall back to sector playbooks so the founder still gets a
+        # complete report. The financial model and dataset evidence are unaffected.
+        synthesis_mode = "offline"
+        parsed = build_offline_synthesis(
+            user_pitch, target_industry_name, target_loc, req.budget_range or "", req.target_market or ""
         )
 
     assumptions = parsed.get("assumptions", {})
     if not isinstance(assumptions, dict):
         assumptions = {}
 
-    budget_usd = parse_user_budget_usd(req.budget_range or "", target_loc)
+    budget_info = parse_budget_details(req.budget_range or "", target_loc)
+    budget_usd = budget_info["usd"]
     # Hard rule: Financial metrics and survival rates strictly come from dataset + formulas, never web results
     metrics = run_deterministic_financial_engine(
         assumptions, 
@@ -476,25 +496,34 @@ async def analyze_startup_idea(req: IdeaAnalysisRequest):
     verified_competitors: List[CompetitorItem] = []
     seen_comp_names: Set[str] = set()
 
-    # Prioritize matched verified precedents retrieved from 500-row dataset / Supabase
-    for p in rag_data.get("matches", []):
+    # Only documented (verified) companies are presented as competitors. Modelled/illustrative
+    # dataset rows still inform the survival baseline but are never shown as real businesses.
+    from app.routes.rag import resolve_target_category_tokens
+    category_tokens = resolve_target_category_tokens(target_industry_name)
+    verified_pool = [p for p in rag_data.get("matches", []) if p.get("provenance") == "verified"]
+    verified_pool += [
+        r for r in PRELOADED_KB
+        if r.get("provenance") == "verified"
+        and any(t in str(r.get("category", "")).lower() for t in category_tokens)
+    ]
+    for p in verified_pool:
         p_name = html.unescape(str(p.get("name", "")).strip())
         if not p_name or p_name.lower() in seen_comp_names:
             continue
-        p_status = p.get("status") or "Active"
-        p_city = p.get("city") or target_loc
-        p_category = p.get("category") or target_industry_name
-        p_reason = p.get("reason") or f"Operating peer in {p_category} ({p_city})."
-        
+        p_status = str(p.get("status") or "Active")
+        p_city = p.get("city") or "Pakistan"
+        p_reason = str(p.get("primary_reason") or p.get("reason") or "").strip()
+        if not p_reason or p_reason.startswith("Startup:"):
+            p_reason = f"Documented {target_industry_name.lower()} company based in {p_city}."
         seen_comp_names.add(p_name.lower())
         verified_competitors.append(CompetitorItem(
             name=p_name,
-            description=f"{p_reason} (Operating in {p_city}).",
-            strengths=[f"Established presence in {p_category}", f"Active regional foothold in {p_city}"],
-            weaknesses=["Incumbent operational overhead", "Subject to market working capital cycles"],
+            description=f"{p_reason} ({p_city})",
+            strengths=[],
+            weaknesses=[],
             verification_status=p_status,
-            source_tag="Verified Dataset Precedent",
-            source_url="internal://dataset/startup_knowledge_base",
+            source_tag="Documented company · dataset",
+            source_url=None,
             dataset_match=True
         ))
         if len(verified_competitors) >= 3:
@@ -635,32 +664,31 @@ async def analyze_startup_idea(req: IdeaAnalysisRequest):
 
     brand_color = str(parsed.get("brand_color", "#10b981")).strip()
 
-    # Step 6.5: Publish High-Potential Ideas (≥75% Feasibility/Success) to Investor Syndicate Alert Feed
-    if metrics.get("feasibility_score", 0) >= 0.75:
-        try:
-            from app.routes.portal import register_published_startup
-            register_published_startup(
-                name=brand_name,
-                score=metrics["feasibility_score"],
-                city=target_loc,
-                industry=target_industry_name,
-                budget=req.budget_range or "Bootstrapped",
-                founder="Analysed Founder",
-                summary=html.unescape(str(parsed.get("plain_english_summary", "")))[:140]
-            )
-        except Exception as pe:
-            # Non-blocking registration
-            pass
-
     usp_data = parsed.get("usp", {}) if isinstance(parsed.get("usp"), dict) else {}
     outline_data = parsed.get("outline", {}) if isinstance(parsed.get("outline"), dict) else {}
 
     plain_summary = html.unescape(str(parsed.get("plain_english_summary", "")))
     if not plain_summary:
-        plain_summary = (
-            f"In simple terms: this business idea targets a real opportunity in {target_loc}. "
-            f"Your main priority is keeping customer acquisition costs low to reach profitability within {metrics['breakeven_months']}."
-        )
+        plain_summary = offline_summary(brand_name, target_loc, metrics, total_peers_count)
+
+    verdict_label, verdict_reason = evaluate_decision_verdict(metrics["feasibility_score"], metrics.get("dealbreakers"))
+    dealbreaker_labels = {
+        "break_even_within_18m": ("Break-even within 18 months", f"Projected at {metrics['breakeven_months']}"),
+        "break_even_within_budget": ("Budget reaches break-even", "Covered by stated budget" if metrics.get("funding_gap", 0) <= 0 else f"Short by about {metrics.get('funding_gap_formatted')}"),
+        "ltv_cac_healthy": ("Customer value covers acquisition (LTV/CAC ≥ 2)", f"LTV/CAC is {metrics['ltv_cac_ratio']}x"),
+        "regulatory_compliant": ("No blocking regulation detected", "Not assessed in depth; confirm with a lawyer"),
+        "independent_of_single_platform": ("Not dependent on one platform", "No single-platform dependency detected"),
+    }
+    decision_verdict = {
+        "verdict": verdict_label,
+        "verdict_reason": verdict_reason,
+        "top_factors_for": metrics.get("top_factors_for", []),
+        "top_factors_against": metrics.get("top_factors_against", []),
+        "dealbreaker_checks": [
+            {"check_name": dealbreaker_labels.get(k, (k, ""))[0], "passed": bool(v), "diagnostic_message": dealbreaker_labels.get(k, ("", ""))[1]}
+            for k, v in (metrics.get("dealbreakers") or {}).items()
+        ],
+    }
 
     # Step 7: Confidence Rating Calculation
     # Mark data-confidence badge as improved ONLY by verified sources, not by the count of raw search results
@@ -682,7 +710,9 @@ async def analyze_startup_idea(req: IdeaAnalysisRequest):
         for s in research_result.sources
     ]
 
-    return IdeaAnalysisResponse(
+    analysis_id = uuid.uuid4().hex[:12]
+    created_at = datetime.now(timezone.utc).isoformat()
+    response = IdeaAnalysisResponse(
         name=brand_name,
         tagline=html.unescape(str(parsed.get("tagline", "Venture concept evaluation."))),
         logo_url=build_vector_logo(brand_name, target_industry_name, brand_color),
@@ -719,144 +749,195 @@ async def analyze_startup_idea(req: IdeaAnalysisRequest):
             "has_limited_evidence": has_limited_evidence_flag,
             "unverified_notice": evidence["unverified_notice"] if has_limited_evidence_flag else None
         },
-        consistency_passed=True
+        consistency_passed=True,
+        analysis_id=analysis_id,
+        created_at=created_at,
+        synthesis_mode=synthesis_mode,
+        decision_verdict=decision_verdict,
+        input={
+            "idea": user_pitch,
+            "industry": target_industry_name,
+            "industry_detected": industry_was_detected,
+            "budget_range": req.budget_range or "",
+            "budget_assumed": bool(budget_info["assumed"]),
+            "location": target_loc,
+            "target_market": req.target_market or "",
+        },
     )
+    # Saved to the library only for a signed-in user, and only under their own account.
+    owner = user if user and (not req.user_email or req.user_email.strip().lower() == user) else None
+    if owner:
+        try:
+            store.save_report(owner, analysis_id, response.model_dump())
+        except Exception as se:
+            print(f"Note saving report locally: {se}")
+    return response
 
 def _email_to_user_uuid(email_clean: str) -> str:
     return str(uuid.uuid5(uuid.NAMESPACE_DNS, email_clean))
 
+def _report_id(report: Dict[str, Any]) -> str:
+    rid = str(report.get("analysis_id") or "").strip()
+    if rid:
+        return rid
+    base = f"{report.get('name', '')}|{report.get('created_at', '')}|{report.get('target_location', '')}"
+    return uuid.uuid5(uuid.NAMESPACE_URL, base).hex[:12]
+
+
+class ModelRequest(BaseModel):
+    """Re-runs the deterministic financial engine with founder-edited assumptions."""
+    unit_price_usd: float = Field(gt=0, le=20000)
+    variable_cost_fraction: float = Field(ge=0, le=1)
+    cac_usd: float = Field(gt=0, le=5000)
+    monthly_fixed_costs_usd: float = Field(ge=0, le=250000)
+    monthly_growth_rate: float = Field(ge=0, le=1)
+    monthly_churn_rate: float = Field(ge=0, le=1)
+    starting_customers: int = Field(ge=1, le=5000)
+    target_population: int = Field(ge=100, le=250_000_000)
+    serviceable_fraction: float = Field(gt=0, le=1)
+    achievable_share: float = Field(gt=0, le=1)
+    budget_usd: float = Field(ge=0, le=100_000_000)
+    industry: str = Field(default="", max_length=120)
+    industry_success_rate: float = Field(default=0.5, ge=0, le=1)
+    is_pakistan: bool = True
+    idea: str = Field(default="", max_length=2500)
+
+
+@router.post("/model")
+def recompute_model(req: ModelRequest):
+    """Stateless what-if: same engine as the report, so numbers always reconcile with it."""
+    data = req.model_dump()
+    budget = data.pop("budget_usd")
+    industry = data.pop("industry")
+    p0 = data.pop("industry_success_rate")
+    is_pk = data.pop("is_pakistan")
+    idea = data.pop("idea")
+    metrics = run_deterministic_financial_engine(
+        data, budget, {"industry_success_rate": p0}, is_pk, idea=idea, industry=industry
+    )
+    return dict(metrics)
+
+
 @router.post("/save-report")
-def save_user_report(req: SaveReportRequest):
-    """Saves generated analysis into Supabase ideas_and_reports table with in-memory persistence."""
-    email_clean = req.email.strip().lower()
-    report_dict = req.report
-    
-    # Store in memory store
-    if email_clean not in SAVED_REPORTS_STORE:
-        SAVED_REPORTS_STORE[email_clean] = []
-    
-    # Prepend or update by name
-    existing_idx = next((i for i, r in enumerate(SAVED_REPORTS_STORE[email_clean]) if r.get("name") == report_dict.get("name")), None)
-    if existing_idx is not None:
-        SAVED_REPORTS_STORE[email_clean][existing_idx] = report_dict
-    else:
-        SAVED_REPORTS_STORE[email_clean].insert(0, report_dict)
-        
-    # Persist to Supabase ideas_and_reports matching setup_6_tables.sql columns
+def save_user_report(req: SaveReportRequest, user: str = Depends(require_user)):
+    """Saves a report to the founder's library (local store, mirrored to Supabase when configured)."""
+    email_clean = ensure_same_user(user, req.email)
+    report_dict = dict(req.report)
+    report_dict["analysis_id"] = _report_id(report_dict)
+    report_dict.setdefault("created_at", datetime.now(timezone.utc).isoformat())
+    store.save_report(email_clean, report_dict["analysis_id"], report_dict)
+
     try:
         from app.config import supabase
         if supabase:
             metrics = report_dict.get("metrics") or {}
-            be_raw = str(metrics.get("breakeven_months", "12")).split()[0]
-            be_int = int(be_raw) if be_raw.isdigit() else 12
-            sales_raw = str(metrics.get("revenue_12m_p50", "1000000"))
-            sales_digits = re.sub(r"[^\d.]", "", sales_raw)
-            sales_num = float(sales_digits) if sales_digits else 1000000.0
-            brand_name = report_dict.get("name", "Venture")
-            outline = report_dict.get("outline") or {}
-            report_row = {
-                "id": str(uuid.uuid4()),
+            supabase.table("ideas_and_reports").upsert({
+                "id": str(uuid.uuid5(uuid.NAMESPACE_URL, report_dict["analysis_id"])),
                 "user_id": _email_to_user_uuid(email_clean),
-                "brand_name": brand_name,
-                "raw_pitch": outline.get("problem") or report_dict.get("plain_english_summary") or brand_name,
+                "brand_name": report_dict.get("name", "Venture"),
+                "raw_pitch": (report_dict.get("input") or {}).get("idea") or report_dict.get("plain_english_summary", ""),
                 "target_city": report_dict.get("target_location", "Pakistan"),
                 "industry": report_dict.get("detected_sector", "Technology"),
-                "target_customer": email_clean,
-                "budget_range": str(metrics.get("budget_range", "Bootstrapped")),
-                "feasibility_score": round(float(report_dict.get("feasibility_score", 0.5)), 2),
-                "breakeven_months": be_int,
-                "expected_year1_sales_pkr": sales_num,
+                "budget_range": (report_dict.get("input") or {}).get("budget_range") or "Not specified",
+                "feasibility_score": round(float(report_dict.get("feasibility_score") or 0.5), 2),
+                "breakeven_months": int(metrics.get("breakeven_month_value") or 12),
+                "expected_year1_sales_pkr": float(metrics.get("expected_year1_sales_pkr") or 0),
                 "plain_english_summary": report_dict.get("plain_english_summary", ""),
                 "tagline": report_dict.get("tagline", ""),
                 "usp": report_dict.get("usp", {}),
-                "outline": outline,
+                "outline": report_dict.get("outline", {}),
                 "competitors": report_dict.get("competitors", []),
                 "risks": report_dict.get("risks", []),
                 "suggestions": report_dict.get("suggestions", []),
-                "is_public": False
-            }
-            supabase.table("ideas_and_reports").insert(report_row).execute()
+                "is_public": False,
+            }).execute()
     except Exception as e:
-        print(f"Note saving report to Supabase: {e}")
+        print(f"Note mirroring report to Supabase: {e}")
 
-    return {"success": True, "message": "Report saved successfully"}
+    return {"success": True, "analysis_id": report_dict["analysis_id"], "message": "Report saved"}
+
 
 @router.get("/user-reports")
-def get_user_saved_reports(email: str):
-    """Retrieves all analyzed reports saved for the user."""
-    email_clean = email.strip().lower()
-    reports = list(SAVED_REPORTS_STORE.get(email_clean, []))
-    
-    # Query Supabase ideas_and_reports
-    try:
-        from app.config import supabase
-        if supabase:
-            user_uid = _email_to_user_uuid(email_clean)
-            res = supabase.table("ideas_and_reports").select("*").eq("user_id", user_uid).order("created_at", desc=True).execute()
-            if res.data:
-                seen_names = set(r.get("name") for r in reports if r.get("name"))
-                for dr in res.data:
-                    brand_name = dr.get("brand_name")
-                    sector = dr.get("industry", "Technology")
-                    if brand_name and brand_name not in seen_names:
-                        seen_names.add(brand_name)
-                        reports.append({
-                            "name": brand_name,
-                            "tagline": dr.get("tagline", ""),
-                            "logo_url": build_vector_logo(brand_name, sector),
-                            "detected_sector": sector,
-                            "target_location": dr.get("target_city", "Pakistan"),
-                            "feasibility_score": float(dr.get("feasibility_score", 0.5)),
-                            "plain_english_summary": dr.get("plain_english_summary", ""),
-                            "usp": dr.get("usp") or {"statement": "", "tags": []},
-                            "outline": dr.get("outline") or {},
-                            "competitors": dr.get("competitors") or [],
-                            "metrics": {
-                                "feasibility_score": float(dr.get("feasibility_score", 0.5)),
-                                "breakeven_months": f"{dr.get('breakeven_months', 12)} months",
-                            },
-                            "suggestions": dr.get("suggestions") or [],
-                            "risks": dr.get("risks") or [],
-                            "retrieved_precedents": [],
-                            "dataset_grounding_summary": {},
-                            "consistency_passed": True
-                        })
-    except Exception:
-        pass
-        
-    return {"success": True, "reports": reports}
+def get_user_saved_reports(email: Optional[str] = None, user: str = Depends(require_user)):
+    """Lists the signed-in founder's saved reports, newest first."""
+    email_clean = ensure_same_user(user, email)
+    return {"success": True, "reports": store.list_reports(email_clean)}
+
+
+@router.post("/delete-report")
+def delete_user_report(req: DeleteReportRequest, user: str = Depends(require_user)):
+    email_clean = ensure_same_user(user, req.email)
+    deleted = store.delete_report(email_clean, req.analysis_id)
+    store.delete_share(report_id=req.analysis_id, owner=email_clean)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Report not found.")
+    return {"success": True}
+
 
 @router.post("/share")
-def toggle_report_share(req: ShareToggleRequest):
-    """Sets a report to public or private and returns the shareable ID."""
+def toggle_report_share(req: ShareToggleRequest, user: str = Depends(require_user)):
+    """Creates or revokes a public, read-only link for one of the signed-in user's reports."""
     if not req.is_public:
-        return {"is_public": False, "share_id": None, "message": "Report set to private"}
-    
+        removed = 0
+        if req.share_id:
+            removed = store.delete_share(share_id=req.share_id, owner=user)
+        elif req.report_data:
+            removed = store.delete_share(report_id=_report_id(req.report_data), owner=user)
+        return {"is_public": False, "share_id": None, "revoked": removed, "message": "Link disabled"}
+
     report_dict = req.report_data or {}
+    stored = store.get_report(user, _report_id(report_dict)) if report_dict else None
+    if stored:
+        report_dict = stored
+    if not report_dict.get("name"):
+        raise HTTPException(status_code=400, detail="report_data is required to create a link.")
     report_name = str(report_dict.get("name", "startup")).strip().lower()
-    # Generate clean, stable slug ID
     slug_base = re.sub(r'[^a-z0-9]+', '-', report_name).strip('-')
     share_id = f"{slug_base[:24]}-{uuid.uuid4().hex[:6]}" if slug_base else f"report-{uuid.uuid4().hex[:8]}"
-    
-    SHARED_PUBLIC_REPORTS[share_id] = {
-        "share_id": share_id,
-        "is_public": True,
-        "report": report_dict,
-        "created_at": str(uuid.uuid4())
-    }
-    return {
-        "is_public": True,
-        "share_id": share_id,
-        "message": "Report is now public. Anyone with the link can view it."
-    }
+    rid = _report_id(report_dict)
+    store.delete_share(report_id=rid, owner=user)
+    store.save_share(share_id, rid, report_dict, owner=user)
+    return {"is_public": True, "share_id": share_id, "message": "Anyone with the link can view this report."}
+
 
 @router.get("/share/{share_id}")
 def get_public_shared_report(share_id: str):
-    """Fetches a public shared report by ID without requiring authentication."""
-    item = SHARED_PUBLIC_REPORTS.get(share_id)
-    if not item or not item.get("is_public"):
+    """Returns a shared report without authentication."""
+    report = store.get_share(share_id)
+    if not report:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Public report not found or sharing has been disabled by the creator."
+            detail="This report isn't shared, or the link was turned off by its owner."
         )
-    return item["report"]
+    return report
+
+
+@router.post("/publish")
+def publish_to_investors(req: PublishRequest, user: str = Depends(require_user)):
+    """Lists a report in the investor deal-flow feed. Only happens when the founder opts in."""
+    report = req.report
+    # Use the server's own copy so the listed score can't be edited client-side.
+    rid = _report_id(report)
+    stored = store.get_report(user, rid)
+    if not stored:
+        raise HTTPException(status_code=404, detail="Save this report to your library before listing it.")
+    report = stored
+    score = float(report.get("feasibility_score") or (report.get("metrics") or {}).get("feasibility_score") or 0)
+    if score > 1:
+        score = score / 100.0
+    if score < 0.75:
+        raise HTTPException(status_code=400, detail="Only ideas scoring 75 or higher can be listed for investors.")
+    from app.routes.portal import register_published_startup
+    entry = register_published_startup(
+        name=str(report.get("name", "Venture")),
+        score=score,
+        city=str(report.get("target_location", "Pakistan")),
+        industry=str(report.get("detected_sector", "Technology")),
+        budget=str((report.get("input") or {}).get("budget_range") or "Not specified"),
+        founder=req.founder_name.strip(),
+        summary=str(report.get("plain_english_summary", ""))[:240],
+        founder_email=user,
+        tagline=str(report.get("tagline", "")),
+        analysis_id=rid,
+    )
+    return {"success": True, "listing": entry}
