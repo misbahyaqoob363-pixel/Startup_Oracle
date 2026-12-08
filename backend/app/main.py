@@ -25,6 +25,7 @@ ALLOWED_ORIGINS = _default_origins + _extra_origins
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -33,10 +34,12 @@ app.add_middleware(
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     print(f"[Unhandled Server Exception]: {exc}")
+    origin = request.headers.get("origin")
+    allow_origin = origin if (origin in ALLOWED_ORIGINS or (origin and origin.endswith(".vercel.app"))) else None
     return JSONResponse(
         status_code=500,
         content={"detail": "Something went wrong on our side. Please try again."},
-        headers={"Access-Control-Allow-Origin": origin} if (origin := request.headers.get("origin")) in ALLOWED_ORIGINS else {}
+        headers={"Access-Control-Allow-Origin": allow_origin} if allow_origin else {}
     )
 
 app.include_router(predict.router)

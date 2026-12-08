@@ -6,10 +6,99 @@ import httpx
 import json
 import re
 import hashlib
+import math
+from statistics import NormalDist
 from app.config import settings
-from scipy.stats import qmc, beta as beta_dist, norm as norm_dist
 
 router = APIRouter(prefix="/simulate", tags=["Decision Simulator"])
+
+_STD_NORMAL = NormalDist(0.0, 1.0)
+
+
+def _latin_hypercube_3d(n: int, seed: int) -> np.ndarray:
+    """Generates a deterministic 3D Latin Hypercube sample matrix in [0, 1)."""
+    rng = np.random.default_rng(seed)
+    u = np.empty((n, 3), dtype=np.float64)
+    for col in range(3):
+        perm = rng.permutation(n)
+        jitter = rng.random(n)
+        u[:, col] = (perm + jitter) / n
+    return u
+
+
+def _betacf(a: float, b: float, x: float) -> float:
+    """Continued fraction evaluation for incomplete beta function."""
+    max_iter = 200
+    eps = 3.0e-12
+    fpmin = 1.0e-30
+    qab = a + b
+    qap = a + 1.0
+    qam = a - 1.0
+    c = 1.0
+    d = 1.0 - qab * x / qap
+    if abs(d) < fpmin:
+        d = fpmin
+    d = 1.0 / d
+    h = d
+    for m in range(1, max_iter + 1):
+        m2 = 2 * m
+        aa = m * (b - m) * x / ((qam + m2) * (a + m2))
+        d = 1.0 + aa * d
+        if abs(d) < fpmin:
+            d = fpmin
+        c = 1.0 + aa / c
+        if abs(c) < fpmin:
+            c = fpmin
+        d = 1.0 / d
+        h *= d * c
+        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))
+        d = 1.0 + aa * d
+        if abs(d) < fpmin:
+            d = fpmin
+        c = 1.0 + aa / c
+        if abs(c) < fpmin:
+            c = fpmin
+        d = 1.0 / d
+        delta = d * c
+        h *= delta
+        if abs(delta - 1.0) < eps:
+            break
+    return h
+
+
+def _betainc(a: float, b: float, x: float) -> float:
+    """Regularized incomplete beta function I_x(a, b)."""
+    if x <= 0.0:
+        return 0.0
+    if x >= 1.0:
+        return 1.0
+    bt = math.exp(
+        math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b)
+        + a * math.log(x) + b * math.log(1.0 - x)
+    )
+    if x < (a + 1.0) / (a + b + 2.0):
+        return bt * _betacf(a, b, x) / a
+    return 1.0 - bt * _betacf(b, a, 1.0 - x) / b
+
+
+def _beta_ppf_array(probs: np.ndarray, a: float, b: float) -> np.ndarray:
+    """Vectorized Beta percent-point (inverse CDF) via bisection."""
+    out = np.empty_like(probs, dtype=np.float64)
+    for idx, target in enumerate(probs):
+        lo, hi = 0.0, 1.0
+        for _ in range(40):
+            mid = 0.5 * (lo + hi)
+            if _betainc(a, b, mid) < target:
+                lo = mid
+            else:
+                hi = mid
+        out[idx] = 0.5 * (lo + hi)
+    return out
+
+
+def _norm_ppf_array(probs: np.ndarray, loc: float, scale: float) -> np.ndarray:
+    """Vectorized Normal inverse CDF using Python stdlib NormalDist."""
+    return np.array([loc + scale * _STD_NORMAL.inv_cdf(float(p)) for p in probs], dtype=np.float64)
 
 SIMULATION_SESSIONS: Dict[str, Dict[str, Any]] = {}
 
@@ -77,18 +166,17 @@ def run_monte_carlo_distribution(
     n_scenarios: int = 1000
 ) -> Dict[str, MetricScenarioPercentiles]:
     # Latin Hypercube Sampling (QMC) guarantees < 0.1% variance between 1k and 10k runs (Target E)
-    sampler = qmc.LatinHypercube(d=3, seed=seed)
-    u = sampler.random(n=n_scenarios)
+    u = _latin_hypercube_3d(n_scenarios, seed)
 
     target_mean = float(np.clip(baseline_prob + success_shift, 0.15, 0.85))
     alpha = max(1.5, target_mean * 15.0)
     beta_param = max(1.5, (1.0 - target_mean) * 15.0)
 
-    sim_probs = beta_dist.ppf(np.clip(u[:, 0], 1e-5, 1.0 - 1e-5), alpha, beta_param)
+    sim_probs = _beta_ppf_array(np.clip(u[:, 0], 1e-5, 1.0 - 1e-5), alpha, beta_param)
     # Pakistan macro shock adjustment: USD cloud infrastructure (AWS/Vercel/AI APIs) vs local PKR revenue
     # Simulates currency depreciation drag & cost inflation pressure with loc=1.10 and scale=0.12
-    macro_shock = norm_dist.ppf(np.clip(u[:, 1], 1e-5, 1.0 - 1e-5), loc=1.0, scale=0.12)
-    growth_shock = norm_dist.ppf(np.clip(u[:, 2], 1e-5, 1.0 - 1e-5), loc=growth_multiplier, scale=0.06)
+    macro_shock = _norm_ppf_array(np.clip(u[:, 1], 1e-5, 1.0 - 1e-5), loc=1.0, scale=0.12)
+    growth_shock = _norm_ppf_array(np.clip(u[:, 2], 1e-5, 1.0 - 1e-5), loc=growth_multiplier, scale=0.06)
 
     # Churn changes compound over the year: +1pt monthly churn trims roughly 6% of 12-month revenue
     retention_factor = float(np.clip(1.0 - churn_delta * 6.0, 0.4, 1.6))

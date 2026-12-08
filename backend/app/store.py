@@ -8,12 +8,18 @@ backend/data/oracle.db by default.
 import json
 import os
 import sqlite3
+import tempfile
 import threading
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 _DEFAULT_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "oracle.db")
-DB_PATH = os.getenv("ORACLE_DB_PATH", _DEFAULT_PATH)
+if os.getenv("ORACLE_DB_PATH"):
+    DB_PATH = os.environ["ORACLE_DB_PATH"]
+elif os.getenv("VERCEL"):
+    DB_PATH = os.path.join(tempfile.gettempdir(), "oracle.db")
+else:
+    DB_PATH = _DEFAULT_PATH
 _lock = threading.Lock()
 
 
@@ -22,8 +28,13 @@ def _now() -> str:
 
 
 def _connect() -> sqlite3.Connection:
-    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+    global DB_PATH
+    try:
+        os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+        conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+    except (OSError, sqlite3.OperationalError):
+        DB_PATH = os.path.join(tempfile.gettempdir(), "oracle.db")
+        conn = sqlite3.connect(DB_PATH, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     return conn
 
