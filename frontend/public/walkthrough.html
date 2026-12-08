@@ -1,0 +1,1673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Startup Oracle works</title>
+<meta name="description" content="An interactive walkthrough of Startup Oracle: what it does, how it is built, the analysis pipeline, the feasibility formula, every API endpoint and how to run it.">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<script>
+  // Same theme storage key as the app, so the page matches the product.
+  (function () { try { var t = localStorage.getItem('so-theme'); if (!t || t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.dataset.theme = t; } catch (e) {} })();
+</script>
+<style>
+/* Tokens */
+:root {
+  --paper: #fbfaf6; --paper-2: #f3f1ea; --panel: #ffffff; --ink: #17181c; --ink-2: #4a4c55; --ink-3: #7c7f8a;
+  --line: rgba(23, 24, 28, 0.1); --line-2: rgba(23, 24, 28, 0.18);
+  --hl: #ffe45c; --hl-soft: rgba(255, 228, 92, 0.45);
+  --accent: #3a5bff; --accent-soft: rgba(58, 91, 255, 0.1); --violet: #7a4dff;
+  --ok: #1f9d4c; --ok-soft: rgba(31, 157, 76, 0.12); --warn: #c77700; --warn-soft: rgba(230, 150, 0, 0.14); --bad: #d23b3b; --bad-soft: rgba(210, 59, 59, 0.12);
+  --get: #1f9d4c; --post: #3a5bff; --put: #c77700; --delete: #d23b3b;
+  --radius: 18px; --shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 30px rgba(0,0,0,.05);
+  --font: ui-sans-serif, -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --display: ui-rounded, "SF Pro Rounded", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  --paper: #0f1013; --paper-2: #16171c; --panel: #1a1b21; --ink: #f2f2f4; --ink-2: #b8bac4; --ink-3: #868996;
+  --line: rgba(255,255,255,.09); --line-2: rgba(255,255,255,.16);
+  --hl: #c9a800; --hl-soft: rgba(255, 214, 10, 0.28);
+  --accent: #7d95ff; --accent-soft: rgba(125,149,255,.14); --violet: #a68bff;
+  --ok: #3ddc7a; --ok-soft: rgba(61,220,122,.13); --warn: #ffb340; --warn-soft: rgba(255,179,64,.14); --bad: #ff6b6b; --bad-soft: rgba(255,107,107,.13);
+  --get: #3ddc7a; --post: #7d95ff; --put: #ffb340; --delete: #ff6b6b;
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 30px rgba(0,0,0,.25);
+  color-scheme: dark;
+}
+
+/* Base */
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 var(--font); -webkit-font-smoothing: antialiased; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.tab { font-variant-numeric: tabular-nums; }
+code, .mono { font-family: var(--mono); font-size: .88em; }
+code { background: var(--paper-2); border: 1px solid var(--line); padding: .05em .4em; border-radius: 6px; }
+.wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+
+/* Type */
+h1, h2, h3 { font-family: var(--display); letter-spacing: -0.02em; line-height: 1.08; margin: 0; }
+h1 { font-size: clamp(40px, 6.4vw, 76px); font-weight: 650; }
+h2 { font-size: clamp(32px, 4.6vw, 54px); font-weight: 650; }
+h3 { font-size: 22px; font-weight: 620; letter-spacing: -0.01em; }
+.eyebrow { font: 600 12.5px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); display: flex; gap: 10px; align-items: center; }
+.eyebrow b { color: var(--accent); }
+.lede { font-size: 19px; color: var(--ink-2); max-width: 70ch; margin: 18px 0 0; }
+p { max-width: 72ch; }
+.muted { color: var(--ink-3); }
+.small { font-size: 13.5px; }
+
+/* Highlighter strokes */
+.hl { position: relative; white-space: nowrap; z-index: 0; }
+.hl::before { content: ""; position: absolute; left: -0.12em; right: -0.12em; bottom: 0.05em; height: 0.48em; background: var(--hl-soft); border-radius: 0.2em 0.5em 0.3em 0.45em; transform: scaleX(0) skewX(-6deg); transform-origin: left; transition: transform .9s cubic-bezier(.2,.8,.2,1); z-index: -1; }
+.hl.drawn::before { transform: scaleX(1) skewX(-6deg); }
+
+/* Controls */
+.btn { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--panel); cursor: pointer; font-size: 14px; font-weight: 550; transition: background .15s, border-color .15s, transform .1s; text-decoration: none !important; color: var(--ink); }
+.btn:hover { border-color: var(--ink-3); }
+.btn:active { transform: scale(.98); }
+.btn.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.btn.sm { height: 30px; padding: 0 12px; font-size: 13px; }
+.btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--line-2); background: transparent; font-size: 12.5px; cursor: pointer; color: var(--ink-2); white-space: nowrap; }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.chip .n { opacity: .6; font-variant-numeric: tabular-nums; }
+.tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; background: var(--paper-2); border: 1px solid var(--line); font: 500 11.5px/1 var(--mono); color: var(--ink-2); }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.badge { display: inline-flex; gap: 8px; align-items: center; padding: 7px 13px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
+.badge svg { color: var(--ok); }
+.icon { width: 18px; height: 18px; flex: none; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--ink-3); flex: none; }
+.dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); }
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+.field { width: 100%; height: 40px; border: 1px solid var(--line-2); background: var(--panel); border-radius: 12px; padding: 0 12px; }
+textarea.field { height: auto; padding: 10px 12px; resize: vertical; line-height: 1.5; }
+pre { margin: 0; font: 12.5px/1.6 var(--mono); background: var(--paper-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; overflow-x: auto; white-space: pre; color: var(--ink); }
+.kv { color: var(--accent); } .ks { color: var(--ok); } .kn { color: var(--warn); }
+
+/* Top bar */
+.top { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--paper) 82%, transparent); backdrop-filter: saturate(1.6) blur(14px); -webkit-backdrop-filter: saturate(1.6) blur(14px); border-bottom: 1px solid var(--line); }
+.top .wrap { display: flex; align-items: center; gap: 16px; height: 60px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink); text-decoration: none !important; white-space: nowrap; }
+.steps { display: flex; gap: 2px; margin-left: auto; overflow-x: auto; scrollbar-width: none; }
+.steps::-webkit-scrollbar { display: none; }
+.steps a { display: flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 999px; color: var(--ink-3); font-size: 13.5px; white-space: nowrap; text-decoration: none; }
+.steps a b { font: 600 11px/1 var(--mono); }
+.steps a.active { color: var(--ink); background: var(--paper-2); }
+.steps a.active b { color: var(--accent); }
+.theme { display: flex; gap: 2px; padding: 3px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); }
+.theme button { width: 30px; height: 26px; border-radius: 999px; border: 0; background: transparent; cursor: pointer; color: var(--ink-3); display: grid; place-items: center; }
+.theme button[aria-pressed="true"] { background: var(--paper-2); color: var(--ink); }
+.livepill { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
+
+/* Sections */
+header.hero { padding: 84px 0 40px; }
+section.sec { padding: 72px 0; border-top: 1px solid var(--line); }
+.sec-head { margin-bottom: 36px; }
+.sec-head h2 { margin-top: 16px; }
+.sub { margin: 64px 0 18px; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.sub .num { font: 600 13px/1 var(--mono); color: var(--accent); }
+.grid2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 20px; }
+.badges { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+footer { padding: 48px 0 72px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 13.5px; }
+
+/* 1 Loop */
+.loop { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 0; overflow: hidden; }
+.track-wrap { padding: 28px; border-right: 1px solid var(--line); }
+.track { position: relative; height: 280px; }
+.track svg.ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.station { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 6px; background: none; border: 0; cursor: pointer; padding: 4px; }
+.station .disc { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: var(--panel); border: 1.5px solid var(--line-2); color: var(--ink-2); transition: all .3s; }
+.station .lbl { font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+.station[aria-current="step"] .disc { background: var(--ink); color: var(--paper); border-color: var(--ink); transform: scale(1.08); }
+.station[aria-current="step"] .lbl { color: var(--ink); }
+.marker { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: var(--hl); border: 2.5px solid var(--ink); transform: translate(-50%, -50%); pointer-events: none; box-shadow: 0 0 0 6px var(--hl-soft); }
+.loop-ctrl { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.loop-detail { padding: 28px; display: flex; flex-direction: column; gap: 14px; min-height: 380px; }
+.mock { border: 1px solid var(--line); border-radius: 14px; background: var(--paper); padding: 14px; font-size: 12.5px; min-height: 132px; }
+.mock .bar { height: 8px; border-radius: 4px; background: var(--line-2); margin: 6px 0; }
+.mock .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 5px 0; border-bottom: 1px dashed var(--line); }
+.mock .row:last-child { border-bottom: 0; }
+.mock .pill { padding: 2px 8px; border-radius: 999px; font-size: 11px; background: var(--ok-soft); color: var(--ok); }
+.mock .ring { width: 54px; height: 54px; }
+.ep-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.ep-link { display: inline-flex; align-items: center; gap: 6px; font: 500 12px/1 var(--mono); padding: 6px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--paper); color: var(--ink-2); cursor: pointer; text-decoration: none !important; }
+.ep-link:hover { border-color: var(--accent); color: var(--accent); }
+.m { font: 700 10.5px/1 var(--mono); letter-spacing: .03em; }
+.m.GET { color: var(--get); } .m.POST { color: var(--post); } .m.PUT { color: var(--put); } .m.DELETE { color: var(--delete); }
+.specs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; overflow: hidden; }
+.spec { padding: 22px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.spec:nth-child(4n) { border-right: 0; }
+.spec:nth-last-child(-n+4) { border-bottom: 0; }
+.spec .v { font: 650 34px/1.05 var(--display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.spec .k { color: var(--ink-3); font-size: 13.5px; margin-top: 6px; }
+.layers { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; }
+.layer { padding: 18px; }
+.layer h4 { margin: 0 0 4px; font-size: 15px; display: flex; gap: 8px; align-items: center; }
+.layer p { margin: 0; color: var(--ink-2); font-size: 14px; }
+
+/* 2 Diagram */
+.diagram { display: grid; grid-template-columns: minmax(0, 1fr) 340px; overflow: hidden; }
+.diagram-stage { padding: 18px; border-right: 1px solid var(--line); min-width: 0; }
+.diagram svg { width: 100%; height: auto; display: block; }
+.dg-panel rect { fill: var(--paper); stroke: var(--line-2); stroke-dasharray: 4 4; }
+.dg-panel text { fill: var(--ink-3); font: 600 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.dg-panel .meta { font-weight: 400; text-transform: none; letter-spacing: 0; }
+.dg-edge { fill: none; stroke: var(--line-2); stroke-width: 1.4; transition: stroke .2s, opacity .2s; }
+.dg-edge.on { stroke: var(--accent); stroke-width: 2.2; }
+.dg-edge.dim { opacity: .25; }
+.dg-node { cursor: pointer; outline: none; }
+.dg-node rect.box { fill: var(--panel); stroke: var(--line-2); stroke-width: 1.2; transition: stroke .2s, fill .2s; }
+.dg-node .t { fill: var(--ink); font: 600 14px var(--font); }
+.dg-node .k { fill: var(--ink-3); font: 400 11.5px var(--mono); }
+.dg-node .st { stroke: var(--panel); stroke-width: 2; }
+.dg-node.sel rect.box, .dg-node:focus-visible rect.box { stroke: var(--accent); stroke-width: 2.2; fill: var(--accent-soft); }
+.dg-node.dim { opacity: .35; }
+.st.ok { fill: var(--ok); } .st.warn { fill: var(--warn); } .st.bad { fill: var(--bad); } .st.unk { fill: var(--ink-3); }
+.node-card { padding: 22px; display: flex; flex-direction: column; gap: 12px; }
+.node-card h3 { font-size: 20px; }
+.node-card ul { margin: 0; padding-left: 18px; color: var(--ink-2); font-size: 14px; }
+.node-card li { margin: 3px 0; }
+.status-line { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+.live-note { margin-top: 14px; padding: 14px 16px; border-radius: 14px; background: var(--warn-soft); color: var(--ink); font-size: 14px; display: none; }
+.live-note.show { display: block; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-3); margin-top: 10px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* 3.1 Pipeline */
+.pipe { padding: 22px; }
+.pipe-scen { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
+.pipe-track { position: relative; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; padding: 26px 0 8px; }
+.pipe-line { position: absolute; left: 4%; right: 4%; top: 13px; height: 2px; background: var(--line-2); }
+.pipe-dot { position: absolute; top: 7px; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 5px var(--accent-soft); transform: translateX(-50%); transition: left .45s cubic-bezier(.2,.8,.2,1), background .2s; left: 4%; }
+.pipe-dot.stop { background: var(--bad); box-shadow: 0 0 0 5px var(--bad-soft); }
+.pipe-dot.done { background: var(--ok); box-shadow: 0 0 0 5px var(--ok-soft); }
+.stage { border: 1px solid var(--line); border-radius: 12px; padding: 10px; background: var(--paper); font-size: 12px; min-height: 104px; transition: border-color .2s, background .2s; }
+.stage b { display: block; font-size: 12.5px; margin-bottom: 4px; }
+.stage span { color: var(--ink-3); }
+.stage.pass { border-color: var(--ok); background: var(--ok-soft); }
+.stage.stop { border-color: var(--bad); background: var(--bad-soft); }
+.stage.skip { opacity: .45; }
+.pipe-out { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 14px; margin-top: 18px; }
+.log { font: 12.5px/1.7 var(--mono); background: var(--paper-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; min-height: 150px; color: var(--ink-2); }
+.log div { white-space: pre-wrap; }
+.status-big { font: 650 15px var(--mono); }
+
+/* 3.2 + 3.3 Transaction and calculator */
+.tx { display: grid; grid-template-columns: 260px minmax(0, 1fr) 240px; overflow: hidden; }
+.tx-list { border-right: 1px solid var(--line); padding: 10px; display: flex; flex-direction: column; gap: 2px; max-height: 560px; overflow-y: auto; }
+.tx-list button { text-align: left; border: 0; background: transparent; padding: 9px 10px; border-radius: 10px; cursor: pointer; display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; color: var(--ink-2); }
+.tx-list button .i { font: 600 11px/1.9 var(--mono); color: var(--ink-3); width: 18px; flex: none; }
+.tx-list button[aria-current="step"] { background: var(--paper-2); color: var(--ink); font-weight: 600; }
+.tx-list button.done .i { color: var(--ok); }
+.tx-body { padding: 24px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.tx-state { border-left: 1px solid var(--line); padding: 20px; display: flex; flex-direction: column; gap: 10px; background: var(--paper); }
+.tx-state .row { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.tx-state .row b { font-variant-numeric: tabular-nums; transition: color .3s; }
+.tx-state .row b.changed { color: var(--accent); }
+.tx-ctrl { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; }
+.calc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); overflow: hidden; }
+.calc-in { padding: 22px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px; }
+.calc-in label { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; color: var(--ink-2); }
+.calc-in label output { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.calc-in .two { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; }
+.calc-out { padding: 22px; display: flex; flex-direction: column; gap: 16px; }
+.score-row { display: flex; gap: 20px; align-items: center; }
+.score-ring { width: 120px; height: 120px; flex: none; }
+.score-ring circle { fill: none; stroke-width: 10; }
+.score-ring .bg { stroke: var(--paper-2); }
+.score-ring .fg { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset .5s cubic-bezier(.2,.8,.2,1), stroke .3s; transform: rotate(-90deg); transform-origin: 50% 50%; }
+.score-ring text { font: 650 30px var(--display); fill: var(--ink); text-anchor: middle; dominant-baseline: central; }
+.verdict { font: 650 22px var(--display); }
+.factor { display: grid; grid-template-columns: 150px minmax(0,1fr) 92px; gap: 10px; align-items: center; font-size: 13px; }
+.factor .track2 { height: 8px; background: var(--paper-2); border-radius: 4px; overflow: hidden; }
+.factor .fill { height: 100%; background: var(--accent); border-radius: 4px; transition: width .4s; }
+.formula { font: 13px/1.8 var(--mono); background: var(--paper-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; overflow-x: auto; }
+.formula .cap { color: var(--warn); }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.kpi { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--paper); }
+.kpi .v { font: 650 18px var(--display); font-variant-numeric: tabular-nums; }
+.kpi .k { font-size: 11.5px; color: var(--ink-3); }
+.gates { display: flex; flex-wrap: wrap; gap: 6px; }
+.gate { font-size: 12px; padding: 4px 9px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); }
+.gate.fail { background: var(--bad-soft); color: var(--bad); }
+.check-api { font-size: 13px; color: var(--ink-3); }
+
+/* 3.4 Data model */
+.dm-groups { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.dm { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.tbl { padding: 16px 18px; }
+.tbl h4 { margin: 0; font: 600 14.5px var(--mono); display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.tbl p { margin: 6px 0 10px; font-size: 13.5px; color: var(--ink-2); }
+.tbl .cols { display: flex; flex-direction: column; gap: 3px; font: 12px/1.5 var(--mono); color: var(--ink-2); }
+.tbl .cols span b { color: var(--ink); font-weight: 600; }
+
+/* 4.2 Endpoint explorer */
+.explorer { display: grid; grid-template-columns: 360px minmax(0, 1fr); overflow: hidden; min-height: 620px; }
+.ex-side { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; }
+.ex-filters { padding: 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+.ex-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.ex-list { overflow-y: auto; max-height: 560px; padding: 6px; }
+.ex-item { width: 100%; display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 8px; align-items: center; padding: 9px 10px; border: 0; background: transparent; border-radius: 10px; text-align: left; cursor: pointer; }
+.ex-item:hover { background: var(--paper-2); }
+.ex-item[aria-selected="true"] { background: var(--accent-soft); }
+.ex-item .p { font: 12.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.ex-item .d { grid-column: 2; font-size: 12px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ex-detail { padding: 24px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.ex-detail .path { font: 600 18px var(--mono); word-break: break-all; }
+.ex-meta { display: flex; gap: 8px; flex-wrap: wrap; }
+.ex-detail h5 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); }
+.errs { display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
+.errs div { display: flex; gap: 10px; }
+.errs .c { font: 600 12.5px var(--mono); color: var(--bad); width: 34px; flex: none; }
+
+/* 4.1 Console */
+.console { padding: 20px; }
+.ask { display: flex; gap: 8px; }
+.ask input { flex: 1; }
+.suggest { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.answer { margin-top: 18px; min-height: 80px; }
+.answer .q { font-weight: 600; margin-bottom: 8px; }
+.answer blockquote { margin: 0 0 10px; padding: 10px 14px; border-left: 3px solid var(--hl); background: var(--paper); border-radius: 0 10px 10px 0; font-size: 14.5px; color: var(--ink-2); }
+.cites { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.cite { font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--panel); cursor: pointer; color: var(--accent); }
+
+/* 5 Run it */
+.run-steps { display: flex; flex-direction: column; gap: 14px; counter-reset: s; }
+.run-step { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 14px; padding: 18px; }
+.run-step .n { width: 32px; height: 32px; border-radius: 10px; background: var(--ink); color: var(--paper); display: grid; place-items: center; font: 600 13px var(--mono); }
+.run-step h4 { margin: 2px 0 2px; font-size: 16px; }
+.run-step p { margin: 0 0 10px; color: var(--ink-2); font-size: 14px; }
+.cmd { position: relative; }
+.cmd pre { padding-right: 76px; }
+.cmd .copy { position: absolute; top: 8px; right: 8px; }
+table.env { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.env th, table.env td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.env th { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); font-weight: 600; }
+table.env td:first-child { font: 12.5px var(--mono); white-space: nowrap; }
+.scroll-x { overflow-x: auto; }
+.files { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; overflow: hidden; }
+.file { padding: 14px 18px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); font-size: 14px; }
+.file:nth-child(2n) { border-right: 0; }
+.file code { display: inline-block; margin-bottom: 3px; }
+.file div { color: var(--ink-2); }
+.app-links { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* Responsive */
+@media (max-width: 1180px) {
+  .diagram { grid-template-columns: minmax(0, 1fr); }
+  .diagram-stage { border-right: 0; border-bottom: 1px solid var(--line); }
+}
+@media (max-width: 980px) {
+  .loop, .diagram, .calc, .explorer, .grid2, .pipe-out { grid-template-columns: minmax(0, 1fr); }
+  .track-wrap, .diagram-stage, .calc-in, .ex-side { border-right: 0; border-bottom: 1px solid var(--line); }
+  .tx { grid-template-columns: minmax(0, 1fr); }
+  .tx-list { border-right: 0; border-bottom: 1px solid var(--line); flex-direction: row; overflow-x: auto; max-height: none; }
+  .tx-list button { flex: none; }
+  .tx-state { border-left: 0; border-top: 1px solid var(--line); }
+  .specs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .spec:nth-child(4n) { border-right: 1px solid var(--line); }
+  .spec:nth-child(2n) { border-right: 0; }
+  .spec:nth-last-child(-n+4) { border-bottom: 1px solid var(--line); }
+  .spec:nth-last-child(-n+2) { border-bottom: 0; }
+  .layers, .dm { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pipe-track { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pipe-line, .pipe-dot { display: none; }
+  .ex-list { max-height: 300px; }
+  .steps a span { display: none; }
+}
+@media (max-width: 620px) {
+  .wrap { padding: 0 16px; }
+  header.hero { padding: 48px 0 24px; }
+  section.sec { padding: 52px 0; }
+  .layers, .dm, .files, .kpis { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .layers, .dm, .files { grid-template-columns: minmax(0, 1fr); }
+  .file { border-right: 0 !important; }
+  .pipe-track { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .factor { grid-template-columns: 110px minmax(0, 1fr) 70px; }
+  .calc-in .two { grid-template-columns: minmax(0, 1fr); }
+  .livepill span.t { display: none; }
+  .brand span { display: none; }
+  .track { height: 250px; }
+  .station .disc { width: 44px; height: 44px; border-radius: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before { transition: none !important; animation: none !important; }
+  .hl::before { transform: scaleX(1) skewX(-6deg); }
+}
+@media print { .top, .theme { display: none; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path fill="currentColor" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M20 14.5A8 8 0 1 1 9.5 4 6.5 6.5 0 0 0 20 14.5z"/></symbol>
+    <symbol id="i-auto" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></g></symbol>
+    <symbol id="i-pen" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></g></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></g></symbol>
+    <symbol id="i-coin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/></g></symbol>
+    <symbol id="i-team" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></g></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></g></symbol>
+    <symbol id="i-logo" viewBox="0 0 32 32"><defs><linearGradient id="lg" x1=".1" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#3a7bff"/><stop offset=".52" stop-color="#6a4dff"/><stop offset="1" stop-color="#b04cff"/></linearGradient></defs><path d="M16 0C27.2 0 32 4.8 32 16S27.2 32 16 32 0 27.2 0 16 4.8 0 16 0Z" fill="url(#lg)"/><circle cx="15" cy="17" r="8" fill="none" stroke="#fff" stroke-width="3.1" stroke-linecap="round" stroke-dasharray="38.5 11.77" transform="rotate(-8 15 17)"/><circle cx="15" cy="17" r="2.5" fill="#fff"/><path d="M22.6 4.9Q23.5 8.4 27 9.3Q23.5 10.2 22.6 13.7Q21.7 10.2 18.2 9.3Q21.7 8.4 22.6 4.9Z" fill="#fff"/></symbol>
+  </defs>
+</svg>
+
+<a class="sr-only" href="#s1">Skip to content</a>
+<div class="top" role="banner">
+  <div class="wrap">
+    <a class="brand" href="#top"><svg class="icon" style="width:26px;height:26px"><use href="#i-logo"/></svg><span>How Startup Oracle works</span></a>
+    <nav class="steps" aria-label="Sections">
+      <a href="#s1"><b>01</b><span>What it does</span></a>
+      <a href="#s2"><b>02</b><span>Architecture</span></a>
+      <a href="#s3"><b>03</b><span>Backend</span></a>
+      <a href="#s4"><b>04</b><span>The API</span></a>
+      <a href="#s5"><b>05</b><span>Run it</span></a>
+    </nav>
+    <span class="livepill" aria-live="polite"><span class="dot" id="live-dot"></span><span class="t" id="live-text">Checking…</span></span>
+    <div class="theme" role="group" aria-label="Theme">
+      <button type="button" data-theme-set="light" aria-label="Light theme"><svg class="icon" style="width:15px;height:15px"><use href="#i-sun"/></svg></button>
+      <button type="button" data-theme-set="dark" aria-label="Dark theme"><svg class="icon" style="width:15px;height:15px"><use href="#i-moon"/></svg></button>
+      <button type="button" data-theme-set="system" aria-label="Match system theme"><svg class="icon" style="width:15px;height:15px"><use href="#i-auto"/></svg></button>
+    </div>
+  </div>
+</div>
+
+<main id="top">
+<header class="hero wrap">
+  <div class="eyebrow"><b>Startup Oracle</b> · System walkthrough</div>
+  <h1 style="margin-top:18px">From an idea in plain words to an <span class="hl">investor-ready</span> plan.</h1>
+  <p class="lede">Ten minutes to understand the whole system: what founders, investors and talent do with it, how the pieces fit, how a feasibility score is calculated, every API endpoint, and how to run it on your own machine.</p>
+</header>
+
+<!-- 01 -->
+<section class="sec" id="s1" aria-labelledby="h1-title">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow"><b>01</b> What Startup Oracle does</div>
+      <h2 id="h1-title">A second opinion before you <span class="hl">spend your savings</span>.</h2>
+      <p class="lede">A founder in Pakistan describes a business idea, the city and the budget. Startup Oracle compares it with <span data-fact="datasetRows"></span> real and modelled Pakistani startups, runs a month-by-month financial model, and returns a 0 to 100 feasibility score with the reasons behind it. The same report becomes a pitch deck, a business plan, ranked investor matches and a hiring plan. Founders come back to test changes, compare ideas and talk to investors.</p>
+      <div class="badges">
+        <span class="badge"><svg class="icon"><use href="#i-check"/></svg>Every rule and number here was checked against <code>backend/app</code> and <code>frontend/src</code></span>
+        <span class="badge"><svg class="icon"><use href="#i-check"/></svg>The calculator in section 3 runs the same model as the server</span>
+        <span class="badge"><svg class="icon"><use href="#i-check"/></svg>The diagram shows the running system's real health</span>
+      </div>
+    </div>
+
+    <div class="loop panel" id="loop">
+      <div class="track-wrap">
+        <div class="eyebrow">The core loop</div>
+        <div class="track" id="loop-track" role="group" aria-label="Core loop stations. Use left and right arrow keys to step."></div>
+        <div class="loop-ctrl">
+          <button type="button" class="btn sm" id="loop-play" aria-label="Pause the loop"><svg class="icon" style="width:14px;height:14px"><use href="#i-pause"/></svg><span>Pause</span></button>
+          <button type="button" class="btn sm" id="loop-prev" aria-label="Previous station"><svg class="icon" style="width:14px;height:14px"><use href="#i-prev"/></svg></button>
+          <button type="button" class="btn sm" id="loop-next" aria-label="Next station"><svg class="icon" style="width:14px;height:14px"><use href="#i-next"/></svg></button>
+          <span class="muted small tab" id="loop-pos" aria-live="polite"></span>
+        </div>
+      </div>
+      <div class="loop-detail" id="loop-detail" aria-live="polite"></div>
+    </div>
+
+    <div class="sub"><span class="num">In numbers</span><h3>What the system holds</h3></div>
+    <div class="specs panel" id="specs"></div>
+
+    <div class="sub"><span class="num">Second layer</span><h3>The systems around the report</h3></div>
+    <div class="layers" id="layers"></div>
+  </div>
+</section>
+
+<!-- 02 -->
+<section class="sec" id="s2" aria-labelledby="h2-title">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow"><b>02</b> The architecture</div>
+      <h2 id="h2-title">Two apps, one small database, and <span class="hl">optional</span> AI.</h2>
+      <p class="lede">A Next.js app in the browser talks to a FastAPI server. The server keeps everything in one SQLite file and works fully offline; language models, live web research and Supabase only add to it when their keys are set. Select any box to see what it does and the files behind it. Colours show live status, checked every 10 seconds.</p>
+    </div>
+    <div class="diagram panel">
+      <div class="diagram-stage">
+        <svg id="dg" role="application" aria-label="Architecture diagram. Tab into it, then use arrow keys to move between components and Enter to select."></svg>
+        <div class="legend"><span><i class="dot ok"></i>Working</span><span><i class="dot warn"></i>Not configured or degraded</span><span><i class="dot bad"></i>Not answering</span><span><i class="dot"></i>Unknown</span></div>
+        <div class="live-note" id="live-note" role="status"></div>
+      </div>
+      <div class="node-card" id="node-card" aria-live="polite"></div>
+    </div>
+  </div>
+</section>
+
+<!-- 03 -->
+<section class="sec" id="s3" aria-labelledby="h3-title">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow"><b>03</b> Backend deep dive</div>
+      <h2 id="h3-title">Numbers come from <span class="hl">formulas</span>, never from the AI.</h2>
+      <p class="lede">The language model writes words: the brand name, the pitch, the plan. Every number in a report comes from a deterministic model you can rerun. This section follows a request through the server, steps through one real analysis, lets you drive the feasibility formula yourself, and shows where data lives.</p>
+    </div>
+
+    <div class="sub"><span class="num">3.1</span><h3>A request through the server</h3></div>
+    <div class="pipe panel">
+      <div class="pipe-scen" id="pipe-scen" role="group" aria-label="Choose a request"></div>
+      <div class="pipe-track" id="pipe-track"><div class="pipe-line"></div><div class="pipe-dot" id="pipe-dot"></div></div>
+      <div class="pipe-out">
+        <div><h5 class="muted small" style="margin:0 0 6px">Server log</h5><div class="log" id="pipe-log" aria-live="polite"></div></div>
+        <div><h5 class="muted small" style="margin:0 0 6px">Response <span class="status-big" id="pipe-status"></span></h5><pre id="pipe-res"></pre></div>
+      </div>
+      <p class="muted small" style="margin:14px 0 0">There is no rate limiter in this version: requests are only stopped by CORS, JSON parsing, the token check, validation and the ownership check, in that order. Every response above was captured from the real server.</p>
+    </div>
+
+    <div class="sub"><span class="num">3.2</span><h3>One analysis, step by step</h3></div>
+    <p class="muted" style="margin-top:-8px">The most important path: <code>POST /predict/analyze</code>. Follow the real ColdLink report (a cold-storage booking marketplace in Sargodha) as it is built.</p>
+    <div class="tx panel">
+      <div class="tx-list" id="tx-list" role="tablist" aria-label="Analysis steps"></div>
+      <div class="tx-body" id="tx-body" aria-live="polite"></div>
+      <div class="tx-state" id="tx-state"></div>
+    </div>
+
+    <div class="sub"><span class="num">3.3</span><h3>The feasibility formula, live</h3></div>
+    <p class="muted" style="margin-top:-8px">This is <code>run_deterministic_financial_engine</code> ported line for line. It starts on ColdLink's real inputs, so it opens on the score that report got. Move anything.</p>
+    <div class="calc panel">
+      <div class="calc-in" id="calc-in"></div>
+      <div class="calc-out" id="calc-out" aria-live="polite"></div>
+    </div>
+
+    <div class="sub"><span class="num">3.4</span><h3>Where data lives</h3></div>
+    <div class="dm-groups" id="dm-groups" role="group" aria-label="Filter tables by domain"></div>
+    <div class="dm" id="dm"></div>
+  </div>
+</section>
+
+<!-- 04 -->
+<section class="sec" id="s4" aria-labelledby="h4-title">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow"><b>04</b> The API</div>
+      <h2 id="h4-title"><span data-fact="endpointCount"></span> endpoints, each one <span class="hl">owner-checked</span>.</h2>
+      <p class="lede">More than storage: an analysis is one call that retrieves precedents, researches, writes and models in a fixed order. Every endpoint that touches someone's data reads the email from a signed token, never from the request. Investor emails stay hidden until the investor accepts an intro. Listing in deal flow is refused below a score of 75, using the server's own copy of the report.</p>
+    </div>
+
+    <div class="sub"><span class="num">4.1</span><h3>Ask the docs</h3></div>
+    <div class="console panel">
+      <form class="ask" id="ask-form" role="search">
+        <label class="sr-only" for="ask-input">Ask a question about Startup Oracle</label>
+        <input class="field" id="ask-input" placeholder="Ask anything, e.g. how is the feasibility score calculated?" autocomplete="off">
+        <button class="btn primary" type="submit">Ask</button>
+      </form>
+      <div class="suggest" id="ask-suggest"></div>
+      <div class="answer" id="ask-answer" aria-live="polite"></div>
+      <p class="muted small" style="margin:12px 0 0">Answers are retrieved from this page's own notes (BM25 search over <span data-fact="kbCount"></span> notes and every endpoint) and cite where they came from. Nothing is sent anywhere.</p>
+    </div>
+
+    <div class="sub"><span class="num">4.2</span><h3>Endpoint explorer</h3></div>
+    <div class="explorer panel">
+      <div class="ex-side">
+        <div class="ex-filters">
+          <label class="sr-only" for="ex-search">Search endpoints</label>
+          <input class="field" id="ex-search" placeholder="Search paths and purposes" autocomplete="off">
+          <div class="ex-chips" id="ex-chips" role="group" aria-label="Filter by group"></div>
+        </div>
+        <div class="ex-list" id="ex-list" role="listbox" aria-label="Endpoints"></div>
+      </div>
+      <div class="ex-detail" id="ex-detail" aria-live="polite"></div>
+    </div>
+  </div>
+</section>
+
+<!-- 05 -->
+<section class="sec" id="s5" aria-labelledby="h5-title">
+  <div class="wrap">
+    <div class="sec-head">
+      <div class="eyebrow"><b>05</b> Run it</div>
+      <h2 id="h5-title">Running on your machine in <span class="hl">five commands</span>.</h2>
+      <p class="lede">No keys are needed: without them the app uses its built-in sector playbooks for the writing, and every number is the same model either way.</p>
+    </div>
+    <div class="run-steps" id="run-steps"></div>
+
+    <div class="sub"><span class="num">Environment</span><h3>Variables that matter</h3></div>
+    <div class="panel scroll-x"><table class="env" id="env"></table></div>
+
+    <div class="sub"><span class="num">Key files</span><h3>Open these first</h3></div>
+    <div class="files panel" id="files"></div>
+
+    <div class="sub"><span class="num">App</span><h3>Jump into the running app</h3></div>
+    <div class="app-links" id="app-links"></div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">Startup Oracle system walkthrough. Every figure on this page comes from the code; when the system changes, refresh the data block at the bottom of <code>frontend/public/walkthrough.html</code>.</div>
+</footer>
+
+<script>
+'use strict';
+/* ==========================================================================
+   DATA. Every number below was checked against backend/app, backend/app/routes,
+   backend/pakistan_startup_dataset.csv and frontend/src. Counts shown on the
+   page are computed from these arrays at runtime.
+   ========================================================================== */
+
+/* Checked against: backend/pakistan_startup_dataset.csv (500 rows), app/network.py
+   (SYNTHETIC_INVESTORS 18, SYNTHETIC_TALENT 18, SYNTHETIC_LISTINGS 8, CATEGORIES 9,
+   CRITERIA_LABELS 6), app/routes/simulate.py (n_scenarios=1000), frontend/src/lib/deck.ts
+   (13 slides), app/security.py (30-day tokens), app/routes/auth.py (PBKDF2 240,000),
+   app/demo.py (24 h demo TTL). */
+const FACTS = {
+  datasetRows: 500, simulatedInvestors: 18, simulatedTalent: 18, sampleListings: 8,
+  investorCategories: 9, fitCriteria: 6, deckSlides: 13, projectionMonths: 36,
+  monteCarloScenarios: 1000, tokenDays: 30, pbkdf2Iterations: 240000, demoHours: 24,
+  listingMinScore: 75, pkrPerUsd: 277, defaultBudgetUsd: 3500,
+};
+
+/* Checked against app/engine.py: SECTOR_PROFILES, resolve_sector_profile,
+   PHYSICAL_ASSET_HEAVY_KEYWORDS, analyze_asset_weight_and_timing,
+   run_deterministic_financial_engine (factor weights, clamps, gates). */
+const SECTOR_PROFILES = {
+  fintech:   { price: 25.0, var_cost: 0.28, fixed: 1200.0, cac: 12.0, risk_multiplier: 0.95, growth: 0.15, churn: 0.04 },
+  ecommerce: { price: 18.0, var_cost: 0.55, fixed: 850.0,  cac: 7.5,  risk_multiplier: 1.15, growth: 0.12, churn: 0.07 },
+  food:      { price: 10.0, var_cost: 0.52, fixed: 750.0,  cac: 5.5,  risk_multiplier: 1.18, growth: 0.14, churn: 0.08 },
+  logistics: { price: 45.0, var_cost: 0.62, fixed: 1600.0, cac: 20.0, risk_multiplier: 1.25, growth: 0.10, churn: 0.04 },
+  saas:      { price: 30.0, var_cost: 0.20, fixed: 1400.0, cac: 25.0, risk_multiplier: 0.92, growth: 0.14, churn: 0.05 },
+  health:    { price: 24.0, var_cost: 0.35, fixed: 950.0,  cac: 9.5,  risk_multiplier: 1.05, growth: 0.11, churn: 0.04 },
+  edtech:    { price: 15.0, var_cost: 0.25, fixed: 700.0,  cac: 6.5,  risk_multiplier: 1.08, growth: 0.13, churn: 0.06 },
+  agritech:  { price: 40.0, var_cost: 0.48, fixed: 900.0,  cac: 11.0, risk_multiplier: 1.02, growth: 0.11, churn: 0.04 },
+  default:   { price: 20.0, var_cost: 0.35, fixed: 750.0,  cac: 8.0,  risk_multiplier: 1.00, growth: 0.12, churn: 0.05 },
+};
+const FACTOR_WEIGHTS = { peer_survival: 0.30, unit_economics: 0.25, breakeven_speed: 0.20, capital_sufficiency: 0.15, market_timing: 0.10 };
+const FACTOR_LABELS = { peer_survival: 'Peer survival', unit_economics: 'Unit economics', breakeven_speed: 'Break-even speed', capital_sufficiency: 'Capital sufficiency', market_timing: 'Market timing' };
+const ASSET_HEAVY = ['warehouse', 'warehousing', 'fleet', 'truck', 'trucks', 'trucking', 'cold storage', 'refrigerat', 'perishable', 'factory', 'machinery', 'plant', 'manufacturing', 'assembly', 'heavy equipment', 'cargo', 'haulage', 'inventory stocking', 'dark store', 'fulfillment center', 'diesel', 'generator', 'farm equipment'];
+/* Industry strings the calculator offers; each resolves through resolve_sector_profile like the server. */
+const INDUSTRIES = [
+  ['agriculture', 'Agriculture & AgriTech'], ['technology saas', 'Technology & SaaS'], ['fintech', 'Fintech & payments'],
+  ['ecommerce retail', 'E-commerce & retail'], ['food delivery', 'Food & delivery'], ['logistics', 'Logistics & transport'],
+  ['health', 'Health & wellness'], ['education', 'Education'], ['services', 'Other services'],
+];
+/* ColdLink's real model_inputs from backend/app/demo_reports.json (report score 0.85). */
+const COLDLINK = {
+  idea: 'A booking marketplace that connects citrus and potato farmers around Sargodha with nearby cold-storage owners who have spare capacity. Farmers book space by the week; we take a 5% commission on each booking.',
+  industry: 'agriculture', unit_price_usd: 35.0, variable_cost_fraction: 0.5, cac_usd: 22.0, monthly_fixed_costs_usd: 586.64,
+  monthly_growth_rate: 0.1, monthly_churn_rate: 0.05, starting_customers: 213, target_population: 100000,
+  serviceable_fraction: 0.05, achievable_share: 0.05, budget_usd: 11732.85, industry_success_rate: 0.73, is_pakistan: true,
+};
+
+/* The core loop. Checked against frontend/src/app (page.tsx, reports, investor, pitch, team, simulate). */
+const STATIONS = [
+  { id: 'describe', title: 'Describe', icon: 'i-pen', head: 'The founder describes the idea',
+    body: 'One plain-English description (20 to 2,000 characters), the city, the budget in rupees or dollars, and the industry. Budgets like "5 lakh" or "PKR 1.5M - 5M" are parsed, with ranges resolved to their midpoint.',
+    eps: ['predict-analyze'], mock: 'describe' },
+  { id: 'analyse', title: 'Analyse', icon: 'i-cpu', head: 'The server builds the evidence',
+    body: () => `Comparable startups are retrieved from the ${FACTS.datasetRows}-row dataset, optional live web research runs, a language model (or the offline playbooks) writes the words, and the financial model projects ${FACTS.projectionMonths} months of customers and cash.`,
+    eps: ['predict-analyze'], mock: 'analyse' },
+  { id: 'report', title: 'Report', icon: 'i-doc', head: 'A report the founder can act on',
+    body: () => `A 0 to 100 score with a five-factor breakdown, a verdict, risks, verified competitors, a live financial model, a ${FACTS.deckSlides}-slide pitch deck and a business plan. It can be saved, compared and shared as a read-only link.`,
+    eps: ['predict-model', 'predict-save', 'predict-share'], mock: 'report' },
+  { id: 'raise', title: 'Raise', icon: 'i-coin', head: 'Investors ranked against the numbers',
+    body: () => `Each of the investors in the network (${FACTS.simulatedInvestors} simulated plus any real members) scores the report on ${FACTS.fitCriteria} criteria. The founder rehearses in the pitch room, then requests intros. Reports scoring ${FACTS.listingMinScore}+ can be listed in investor deal flow.`,
+    eps: ['portal-matches', 'portal-evaluate', 'portal-connect', 'predict-publish'], mock: 'raise' },
+  { id: 'build', title: 'Build', icon: 'i-team', head: 'Then test changes and hire',
+    body: () => `The decision lab replays a plain-English change ("raise prices 20%") across ${FACTS.monteCarloScenarios.toLocaleString()} Latin-hypercube scenarios. The team builder picks the first four roles and the three best-matched people for each from the talent network.`,
+    eps: ['simulate-execute', 'portal-team-plan', 'portal-team-feed'], mock: 'build' },
+];
+
+/* Diagram. Checked against frontend/src/lib/api.ts, app/main.py, app/security.py, app/store.py,
+   app/engine.py, app/routes/rag.py, app/agent.py, app/routes/predict.py (call_llm_gateway),
+   app/network.py, app/routes/simulate.py, app/demo.py, app/config.py. */
+const PANELS = [
+  { id: 'browser', label: 'Browser', meta: 'Next.js · :3000' },
+  { id: 'server', label: 'Server', meta: 'FastAPI · :8000' },
+  { id: 'data', label: 'Data', meta: 'backend/' },
+  { id: 'external', label: 'External', meta: 'optional, by key' },
+];
+const NODES = [
+  { id: 'web', panel: 'browser', title: 'Web app', kicker: 'Next.js 16 · React 19', status: 'web',
+    desc: 'Every screen founders, investors and talent use: analysis, reports, investors, pitch room, team builder, decision lab, compare and settings. The financial model, deck and plan render in the browser from the report.',
+    files: ['frontend/src/app/', 'frontend/src/components/AppShell.tsx', 'frontend/src/lib/api.ts'] },
+  { id: 'storage', panel: 'browser', title: 'Browser storage', kicker: 'localStorage', status: 'storage',
+    desc: 'Keeps the signed-in session, the theme, a cache of reports for instant loads, the chosen raise per report and drafts. Clearing it signs you out but loses nothing saved on the server.',
+    files: ['frontend/src/context/AuthContext.tsx', 'frontend/src/lib/reports.ts', 'frontend/src/components/raise.tsx'] },
+  { id: 'api', panel: 'server', title: 'API', kicker: 'FastAPI · uvicorn', status: 'api',
+    desc: 'Five routers (auth, predict, simulate, portal, rag helpers) behind CORS and a global error handler that turns surprises into a plain 500 message.',
+    files: ['backend/app/main.py', 'backend/app/routes/'] },
+  { id: 'auth', panel: 'server', title: 'Auth & tokens', kicker: 'HMAC-SHA256', status: 'api',
+    desc: () => `Passwords are hashed with PBKDF2-SHA256 (${FACTS.pbkdf2Iterations.toLocaleString()} iterations). Sign-in returns a signed token valid for ${FACTS.tokenDays} days. Protected endpoints take the email from that token and refuse to act on anyone else's.`,
+    files: ['backend/app/security.py', 'backend/app/routes/auth.py'] },
+  { id: 'engine', panel: 'server', title: 'Financial engine', kicker: 'deterministic', status: 'api',
+    desc: () => `Projects ${FACTS.projectionMonths} months of customers, revenue and cash with logistic growth, then blends five factors into the feasibility score. Same inputs, same report, every time.`,
+    files: ['backend/app/engine.py'] },
+  { id: 'rag', panel: 'server', title: 'Precedent search', kicker: 'token cosine', status: 'api',
+    desc: () => `Finds comparable startups in the ${FACTS.datasetRows}-row dataset by token similarity and sector, and supplies the peer survival rate the engine uses.`,
+    files: ['backend/app/routes/rag.py'] },
+  { id: 'agent', panel: 'server', title: 'Research & writing', kicker: 'LLM gateway', status: 'llm',
+    desc: 'Runs bounded web research, then asks a language model for the brand, pitch, plan and suggestions. With no key, or if every model fails, offline sector playbooks write a complete report instead.',
+    files: ['backend/app/agent.py', 'backend/app/routes/predict.py', 'backend/app/offline.py'] },
+  { id: 'network', panel: 'server', title: 'Investors & talent', kicker: 'network scoring', status: 'api',
+    desc: () => `Ranks investors on ${FACTS.fitCriteria} weighted criteria, simulates their reply and indicative terms, and plans the first hires from the talent network. Seeds ${FACTS.simulatedInvestors} simulated investors and ${FACTS.simulatedTalent} simulated talent.`,
+    files: ['backend/app/network.py', 'backend/app/routes/portal.py'] },
+  { id: 'sim', panel: 'server', title: 'Decision lab', kicker: 'Monte Carlo', status: 'api',
+    desc: () => `Turns a plain-English decision into parameter changes and compares P10, median and P90 outcomes across ${FACTS.monteCarloScenarios.toLocaleString()} Latin-hypercube scenarios. Sessions live in memory.`,
+    files: ['backend/app/routes/simulate.py'] },
+  { id: 'sqlite', panel: 'data', title: 'SQLite store', kicker: 'oracle.db', status: 'database',
+    desc: 'One file holds users, saved reports, share links and portal items (investors, talent, listings, intro requests). Path set by ORACLE_DB_PATH; defaults to backend/data/oracle.db.',
+    files: ['backend/app/store.py'] },
+  { id: 'dataset', panel: 'data', title: 'Startup dataset', kicker: 'CSV', status: 'api',
+    desc: () => `${FACTS.datasetRows} Pakistani startups with city, category, funding, rounds, status and failure reason. Modelled rows inform survival rates but are never shown as real competitors.`,
+    files: ['backend/pakistan_startup_dataset.csv'] },
+  { id: 'fixture', panel: 'data', title: 'Demo fixture', kicker: 'JSON', status: 'api',
+    desc: () => `Three sample reports (ColdLink, AppointHub, TiffinBox) copied into each private demo account. Demo accounts have no password and are purged after ${FACTS.demoHours} hours.`,
+    files: ['backend/app/demo_reports.json', 'backend/app/demo.py'] },
+  { id: 'groq', panel: 'external', title: 'Groq', kicker: 'LLM, tried first', status: 'groq',
+    desc: 'Tried first when GROQ_API_KEY is set, model by model: openai/gpt-oss-120b, openai/gpt-oss-20b, qwen/qwen3.8-27b, allam-2-7b.',
+    files: ['backend/app/routes/predict.py'] },
+  { id: 'gemini', panel: 'external', title: 'Gemini', kicker: 'LLM fallback', status: 'gemini',
+    desc: 'Used when Groq is not set or fails, with GEMINI_API_KEY: gemini-3.5-flash-lite, then gemini-flash-latest.',
+    files: ['backend/app/routes/predict.py'] },
+  { id: 'tavily', panel: 'external', title: 'Tavily', kicker: 'live web research', status: 'live_research',
+    desc: 'Web search for the research agent when TAVILY_API_KEY is set, inside fixed budgets: 4 steps, 6 tool calls, 8 seconds per call, 20 seconds in total.',
+    files: ['backend/app/agent.py', 'backend/app/config.py'] },
+  { id: 'supabase', panel: 'external', title: 'Supabase', kicker: 'mirror & Google', status: 'supabase',
+    desc: 'Optional. Verifies "Continue with Google" sign-ins and mirrors saved reports to an ideas_and_reports table. The local store stays the source of truth.',
+    files: ['backend/app/config.py', 'frontend/src/lib/supabase.ts'] },
+];
+const NODE_EDGES = [
+  ['web', 'storage', 'keeps the session, theme and cached reports in'],
+  ['web', 'api', 'calls over HTTP with a Bearer token'],
+  ['api', 'auth', 'checks protected requests with'],
+  ['api', 'engine', 'runs the financial model with'],
+  ['api', 'rag', 'retrieves comparable startups with'],
+  ['api', 'agent', 'researches and writes with'],
+  ['api', 'network', 'ranks investors and plans teams with'],
+  ['api', 'sim', 'runs what-ifs with'],
+  ['api', 'sqlite', 'saves reports, shares and portal items in'],
+  ['auth', 'sqlite', 'reads accounts from'],
+  ['rag', 'dataset', 'scores similarity against'],
+  ['engine', 'rag', 'takes the peer survival rate from'],
+  ['network', 'sqlite', 'reads investor and talent profiles from'],
+  ['api', 'fixture', 'seeds demo sessions from'],
+  ['agent', 'groq', 'asks first'],
+  ['agent', 'gemini', 'falls back to'],
+  ['agent', 'tavily', 'searches the web through'],
+  ['api', 'supabase', 'optionally mirrors reports to'],
+];
+
+/* Request pipeline. Checked against app/main.py (CORSMiddleware, exception handler),
+   app/security.py (require_user, ensure_same_user) and live responses from the server. */
+const PIPE = [
+  { id: 'cors', name: 'CORS', job: 'Only the app\'s origins (localhost:3000/3001 plus CORS_ORIGINS)' },
+  { id: 'route', name: 'Router', job: 'Matches method and path to a handler' },
+  { id: 'json', name: 'Body decode', job: 'Parses the JSON body' },
+  { id: 'auth', name: 'require_user', job: 'Verifies the signed Bearer token' },
+  { id: 'valid', name: 'Validation', job: 'Pydantic checks every field' },
+  { id: 'owner', name: 'Ownership', job: 'ensure_same_user: your data only' },
+  { id: 'handler', name: 'Handler', job: 'Does the work, writes to SQLite' },
+  { id: 'errors', name: 'Error handler', job: 'Unexpected errors become a 500' },
+];
+const PIPE_SCENARIOS = [
+  { id: 'ok', label: '200 Save a report', req: 'POST /predict/save-report  (valid token)', stop: null, status: '200 OK',
+    res: { success: true, analysis_id: 'ebe43b6a53cf', message: 'Report saved' },
+    logs: { handler: 'store.save_report(email, "ebe43b6a53cf") → reports' } },
+  { id: 'json', label: '422 Broken JSON', req: 'POST /predict/save-report  body: {bad', stop: 'json', status: '422 Unprocessable Entity',
+    res: { detail: [{ type: 'json_invalid', loc: ['body', 1], msg: 'JSON decode error', input: {}, ctx: { error: 'Expecting property name enclosed in double quotes' } }] } },
+  { id: 'token', label: '401 No token', req: 'POST /predict/save-report  (no Authorization header)', stop: 'auth', status: '401 Unauthorized',
+    res: { detail: 'Your session has expired. Sign in again.' } },
+  { id: 'valid', label: '422 Idea too short', req: 'POST /predict/analyze  {"idea": "too short"}', stop: 'valid', status: '422 Unprocessable Entity',
+    res: { detail: [{ type: 'string_too_short', loc: ['body', 'idea'], msg: 'String should have at least 20 characters', input: 'too short', ctx: { min_length: 20 } }] },
+    note: { auth: 'optional_user: no token is fine here, the report just isn\'t saved' } },
+  { id: 'owner', label: '403 Someone else\'s data', req: 'GET /predict/user-reports?email=someone@else.com  (valid token)', stop: 'owner', status: '403 Forbidden',
+    res: { detail: 'You can only access your own account\'s data.' } },
+  { id: 'cors', label: '400 Unknown origin', req: 'OPTIONS /predict/analyze  Origin: https://evil.example', stop: 'cors', status: '400 Bad Request',
+    res: 'Disallowed CORS origin' },
+];
+
+/* The core path. Checked against app/routes/predict.py analyze_startup_idea (steps 1 to 7 in its
+   comments), app/engine.py, app/routes/rag.py, app/agent.py, app/config.py and the ColdLink report
+   in app/demo_reports.json. */
+const TX = [
+  { name: 'Validate the request', fn: 'IdeaAnalysisRequest', tables: [],
+    text: 'Pydantic checks the body before any work starts: the idea must be 20 to 2,000 characters, location up to 100 and target market up to 200. A signed-in user is optional; without one the report is returned but not saved.',
+    set: { stage: 'Validated' } },
+  { name: 'Read the budget and place', fn: 'parse_budget_details · is_pakistan_location', tables: [],
+    text: () => `Free-form budgets are parsed ("5 lakh", "$2k-10k", "PKR 1.5M - 5M"); ranges become their midpoint and rupees convert at ${FACTS.pkrPerUsd} PKR per USD. With no budget, $${FACTS.defaultBudgetUsd.toLocaleString()} is assumed and the report says so.`,
+    set: { budget: 'PKR 3,250,000', stage: 'Budget parsed' } },
+  { name: 'Retrieve precedents', fn: 'get_similar_startups', tables: ['pakistan_startup_dataset.csv'],
+    text: () => `The idea is tokenised and scored against the ${FACTS.datasetRows}-row dataset, filtered to Pakistan and the matching sector. The share still operating becomes the peer survival rate, the heaviest factor in the score.`,
+    set: { survival: '73%', stage: 'Precedents found' } },
+  { name: 'Research the market', fn: 'run_external_research_agent', tables: ['Tavily (optional)'],
+    text: 'Runs after retrieval and before writing, inside fixed budgets (4 steps, 6 tool calls, 8 s per call, 20 s total). Only verified sources raise the confidence badge; web numbers never enter the financial model.',
+    set: { research: 'Unavailable (no key)', stage: 'Research done' } },
+  { name: 'Write the words', fn: 'call_llm_gateway · build_offline_synthesis', tables: ['Groq', 'Gemini'],
+    text: 'Groq models are tried in order, then Gemini. If none is configured or all fail, sector playbooks write the brand, pitch, plan and suggestions so the founder still gets a full report. ColdLink was written offline.',
+    set: { writer: 'Offline playbooks', name: 'ColdLink', stage: 'Words written' } },
+  { name: 'Run the financial model', fn: 'run_deterministic_financial_engine', tables: [],
+    text: () => `Assumptions are clamped to sane ranges so a bad model value cannot break anything. ${FACTS.projectionMonths} months are projected; the five factors are blended, divided by the sector risk multiplier and clamped to 15 to 95.`,
+    set: { score: '85', breakeven: '2 months', ltvcac: '15.0x', gap: 'PKR 0', stage: 'Modelled' } },
+  { name: 'Verify competitors', fn: 'verify_competitor_entity', tables: ['pakistan_startup_dataset.csv'],
+    text: 'Only documented companies are shown as competitors; modelled rows inform the survival rate but are never presented as real businesses. At least one "do-nothing" alternative (the habit customers fall back on) is kept.',
+    set: { competitors: '3', stage: 'Competitors checked' } },
+  { name: 'Risks and next steps', fn: 'RiskItem · SuggestionItem', tables: [],
+    text: 'Every risk and suggestion is tagged with where it came from: the dataset, the model, or a dated web source. If the writer gave no concrete actions, the most sensitive assumptions become the suggestions.',
+    set: { risks: '3', suggestions: '3', stage: 'Risks tagged' } },
+  { name: 'Verdict and confidence', fn: 'evaluate_decision_verdict', tables: [],
+    text: 'Any failed dealbreaker means "Rethink". Otherwise a score of 0.65 or more is "Proceed", 0.45 or more is "Proceed with changes", and below that is "Rethink".',
+    set: { verdict: 'Proceed', stage: 'Verdict' } },
+  { name: 'Save to the library', fn: 'store.save_report', tables: ['reports'],
+    text: 'Only for a signed-in user, and only under their own email. The report id is stable, so analysing again replaces rather than duplicates. The full report JSON is returned to the browser.',
+    set: { saved: 'Yes', stage: 'Saved and returned' } },
+];
+const TX_STATE = [
+  ['stage', 'Stage', 'Waiting'], ['budget', 'Budget', '…'], ['survival', 'Peer survival', '…'], ['research', 'Live research', '…'],
+  ['writer', 'Written by', '…'], ['name', 'Brand', '…'], ['score', 'Feasibility', '…'], ['breakeven', 'Break-even', '…'],
+  ['ltvcac', 'LTV / CAC', '…'], ['gap', 'Funding gap', '…'], ['competitors', 'Competitors', '…'], ['risks', 'Risks', '…'],
+  ['suggestions', 'Suggestions', '…'], ['verdict', 'Verdict', '…'], ['saved', 'Saved', '…'],
+];
+
+/* Data model. Checked against app/store.py (CREATE TABLE and ALTER TABLE statements),
+   portal_put/portal_list kinds in app/routes/portal.py and app/demo.py, frontend storage keys
+   in frontend/src, and the Supabase upsert in app/routes/predict.py save_user_report. */
+const TABLE_GROUPS = [
+  { id: 'identity', label: 'Identity' }, { id: 'reports', label: 'Reports' }, { id: 'network', label: 'Network' },
+  { id: 'browser', label: 'Browser' }, { id: 'mirror', label: 'Supabase mirror' },
+];
+const TABLES = [
+  { g: 'identity', name: 'users', what: 'One row per account. Demo accounts have no password hash.',
+    cols: [['email', 'PK'], ['password_hash', 'pbkdf2_sha256$…'], ['name', ''], ['role', 'entrepreneur | investor | team'], ['profile', 'JSON'], ['created_at', '']] },
+  { g: 'reports', name: 'reports', what: 'Saved reports, the full report as JSON.',
+    cols: [['id', 'PK, analysis_id'], ['email', 'indexed'], ['data', 'JSON'], ['created_at', '']] },
+  { g: 'reports', name: 'shares', what: 'Read-only public links. Turning a link off deletes the row.',
+    cols: [['share_id', 'PK, slug-xxxxxx'], ['report_id', ''], ['owner', 'email'], ['data', 'JSON snapshot'], ['created_at', '']] },
+  { g: 'network', name: 'portal_items · investor', what: 'Investor profiles: real members and the seeded simulated ones.',
+    cols: [['kind', 'PK part'], ['id', 'PK part'], ['email', 'owner'], ['data', 'JSON profile'], ['created_at', '']] },
+  { g: 'network', name: 'portal_items · talent', what: 'Talent profiles: skills, level, availability.',
+    cols: [['kind', '"talent"'], ['id', ''], ['email', 'owner'], ['data', 'JSON profile']] },
+  { g: 'network', name: 'portal_items · startup', what: 'Deal-flow listings, created only when a founder lists a 75+ report.',
+    cols: [['kind', '"startup"'], ['id', ''], ['email', 'founder'], ['data', 'JSON listing']] },
+  { g: 'network', name: 'portal_items · meeting', what: 'Intro requests from founders to investors, with status and reply.',
+    cols: [['kind', '"meeting"'], ['id', ''], ['email', 'investor'], ['data', 'status: pending | accepted | declined']] },
+  { g: 'browser', name: 'so_session', what: 'The signed-in email, role and signed token.', cols: [['email', ''], ['role', ''], ['token', 'HMAC-signed, 30 days']] },
+  { g: 'browser', name: 'so_reports_<email>', what: 'Report cache for instant loads, merged with the server list.', cols: [['[]', 'reports, newest first']] },
+  { g: 'browser', name: 'so-theme · so_raise_<id> · so_profile_<email>', what: 'Theme, the raise chosen per report, and a profile cache.', cols: [['so-theme', 'light | dark'], ['so_raise_<id>', 'USD amount']] },
+  { g: 'mirror', name: 'ideas_and_reports', what: 'Optional copy of each saved report when Supabase is configured.', cols: [['id', 'uuid5'], ['user_id', 'uuid5 of email'], ['feasibility_score', ''], ['breakeven_months', ''], ['…', 'summary, risks, competitors']] },
+  { g: 'mirror', name: 'users', what: 'Optional copy of email/password-hash accounts.', cols: [['email', ''], ['password', 'hash']] },
+];
+
+/* Every endpoint. Checked against every @router decorator in app/routes/*.py and app/main.py
+   (alias paths are listed on the endpoint they share a handler with), the Pydantic request models,
+   and the HTTPException messages in each handler. */
+const GROUPS = [
+  { id: 'system', label: 'System' }, { id: 'auth', label: 'Auth' }, { id: 'predict', label: 'Reports' },
+  { id: 'simulate', label: 'Decision lab' }, { id: 'investors', label: 'Investors' }, { id: 'talent', label: 'Talent' },
+];
+const ENDPOINTS = [
+  { id: 'health', g: 'system', m: 'GET', p: '/health', auth: 'None', purpose: 'Live status of each part of the system. This page polls it every 10 seconds.',
+    res: { status: 'ok', version: '2.1.0', checks: { database: { status: 'ok', latency_ms: 0.04, engine: 'sqlite' }, llm: { status: 'not_configured', providers: [], fallback: 'offline sector playbooks' }, live_research: { status: 'not_configured', provider: 'tavily' }, supabase: { status: 'not_configured' }, network: { simulated_investors: 18, simulated_talent: 18 } } }, errors: [] },
+  { id: 'root', g: 'system', m: 'GET', p: '/', auth: 'None', purpose: 'Service name, version and which optional capabilities are switched on.',
+    res: { status: 'healthy', service: 'Startup Oracle Engine', version: '2.1.0', capabilities: { llm: false, live_research: false, supabase: false } }, errors: [] },
+
+  { id: 'auth-demo', g: 'auth', m: 'POST', p: '/auth/demo', auth: 'None', purpose: () => `Creates a private, pre-loaded demo account (founder, investor or talent) and signs it in. Purged after ${FACTS.demoHours} hours.`,
+    req: { role: 'entrepreneur' }, res: { message: 'Demo ready', email: 'demo-1a2b3c4d5e@demo.startup-oracle.local', role: 'entrepreneur', token: '…', demo: true }, errors: [] },
+  { id: 'auth-signup', g: 'auth', m: 'POST', p: '/auth/signup', auth: 'None', purpose: 'Creates an email and password account and returns a token.',
+    req: { email: 'you@example.com', password: '••••••••' }, res: { message: 'Account created', email: 'you@example.com', role: null, token: '…' },
+    errors: [[400, 'Password must be at least 8 characters.'], [400, 'An account with this email already exists. Sign in instead.'], [400, 'That address is reserved for demo sessions.']] },
+  { id: 'auth-login', g: 'auth', m: 'POST', p: '/auth/login', auth: 'None', purpose: 'Signs in with email and password and returns a token. Older hashes are upgraded to PBKDF2 on sign-in.',
+    req: { email: 'you@example.com', password: '••••••••' }, res: { message: 'Signed in', email: 'you@example.com', role: 'entrepreneur', token: '…' },
+    errors: [[404, 'No account uses this email yet. Create one to continue.'], [401, 'Incorrect password. Try again.'], [400, 'Demo sessions can\'t be signed into. Start a new demo instead.']] },
+  { id: 'auth-google', g: 'auth', m: 'POST', p: '/auth/google', auth: 'Supabase session', purpose: 'Exchanges a verified Supabase Google session for a Startup Oracle token.',
+    req: { email: 'you@gmail.com', name: 'You', access_token: '…' }, res: { message: 'Signed in with Google', email: 'you@gmail.com', is_new_user: true, role: null, token: '…' },
+    errors: [[503, 'Google sign-in is not configured on this server.'], [401, 'Missing Google session token.'], [401, 'Google session could not be verified. Sign in again.']] },
+  { id: 'auth-role-set', g: 'auth', m: 'POST', p: '/auth/role', auth: 'Bearer', purpose: 'Sets the account role: entrepreneur, investor or team.', req: { email: 'you@example.com', role: 'investor' }, res: { message: 'Role set to investor', email: 'you@example.com', role: 'investor' }, errors: [[400, 'Role must be investor, team or entrepreneur.'], [401, 'Your session has expired. Sign in again.']] },
+  { id: 'auth-role-get', g: 'auth', m: 'GET', p: '/auth/role', alias: '/auth/user-role', auth: 'Bearer', purpose: 'Returns the signed-in account\'s role.', res: { email: 'you@example.com', role: 'investor' }, errors: [[401, 'Your session has expired. Sign in again.']] },
+  { id: 'auth-me', g: 'auth', m: 'GET', p: '/auth/me', auth: 'Bearer', purpose: 'Validates the token and returns the account it belongs to.', res: { email: 'you@example.com', role: 'entrepreneur' }, errors: [[401, 'Your session has expired. Sign in again.']] },
+  { id: 'auth-profile-get', g: 'auth', m: 'GET', p: '/auth/profile', auth: 'Bearer', purpose: 'The profile used across the app (name, title, company, stage, sector, city, bio, goal).', res: { email: 'you@example.com', role: 'entrepreneur', profile: { full_name: 'Demo Founder', company: 'ColdLink', city: 'Lahore', onboarded: true } }, errors: [[401, 'Your session has expired. Sign in again.']] },
+  { id: 'auth-profile-put', g: 'auth', m: 'PUT', p: '/auth/profile', auth: 'Bearer', purpose: 'Updates the profile. Settings and the signup wizard both write here.', req: { full_name: 'Sara Khan', title: 'Founder', company: 'AppointHub', city: 'Karachi' }, res: { email: 'you@example.com', role: 'entrepreneur', profile: { full_name: 'Sara Khan', company: 'AppointHub', updated_at: '2026-12-08T09:00:00Z' } }, errors: [[401, 'Your session has expired. Sign in again.']] },
+  { id: 'auth-forgot', g: 'auth', m: 'POST', p: '/auth/forgot-password', auth: 'None', purpose: 'Issues a 6-digit reset code (written to the server log; no email provider yet) or sets a new password with it. Hidden in the MVP interface.',
+    req: { email: 'you@example.com' }, res: { message: 'A 6-digit reset code has been issued…', email_delivery_configured: false },
+    errors: [[404, 'No account found with this email.'], [400, 'That code has expired. Request a new one.'], [400, 'That code is incorrect. Check it and try again.']] },
+
+  { id: 'predict-analyze', g: 'predict', m: 'POST', p: '/predict/analyze', alias: '/predict/report', auth: 'Optional Bearer', purpose: 'The full analysis: precedents, research, writing, financial model, competitors, risks, verdict. Saved to the library when signed in.',
+    req: { idea: 'A booking marketplace that connects citrus and potato farmers around Sargodha with cold-storage owners…', industry: 'Agriculture', budget_range: 'PKR 1,500,000 - 5,000,000', location: 'Pakistan', use_live_research: true },
+    res: { analysis_id: '…', name: 'ColdLink', feasibility_score: 0.85, synthesis_mode: 'offline', decision_verdict: { verdict: 'Proceed' }, metrics: { breakeven_months: '2 months', ltv_cac_ratio: 15.0, launch_readiness: '85%', '…': '…' }, competitors: ['…'], risks: ['…'] },
+    errors: [[422, 'String should have at least 20 characters (idea)']] },
+  { id: 'predict-model', g: 'predict', m: 'POST', p: '/predict/model', auth: 'None', purpose: 'Stateless what-if: reruns the same financial engine with changed assumptions, so the live model always reconciles with the report.',
+    req: { unit_price_usd: 35, variable_cost_fraction: 0.5, cac_usd: 22, monthly_fixed_costs_usd: 586.64, monthly_growth_rate: 0.1, monthly_churn_rate: 0.05, starting_customers: 213, target_population: 100000, serviceable_fraction: 0.05, achievable_share: 0.05, budget_usd: 11732.85, industry: 'agriculture', industry_success_rate: 0.73, is_pakistan: true, idea: '…' },
+    res: { feasibility_score: 0.85, breakeven_months: '2 months', ltv_cac_ratio: 15.0, funding_gap_formatted: 'PKR 0', score_breakdown: ['…'], monthly_projection: ['…'] }, errors: [[422, 'Every assumption is required and range-checked (for example cac_usd above 0, at most 5,000)']] },
+  { id: 'predict-save', g: 'predict', m: 'POST', p: '/predict/save-report', auth: 'Bearer', purpose: 'Saves a report to the signed-in founder\'s library (mirrored to Supabase when configured).',
+    req: { report: { name: 'ColdLink', feasibility_score: 0.85, '…': '…' } }, res: { success: true, analysis_id: 'ebe43b6a53cf', message: 'Report saved' },
+    errors: [[401, 'Your session has expired. Sign in again.'], [403, 'You can only access your own account\'s data.']] },
+  { id: 'predict-list', g: 'predict', m: 'GET', p: '/predict/user-reports', auth: 'Bearer', purpose: 'The signed-in founder\'s saved reports, newest first.', res: { success: true, reports: ['…'] },
+    errors: [[401, 'Your session has expired. Sign in again.'], [403, 'You can only access your own account\'s data.']] },
+  { id: 'predict-delete', g: 'predict', m: 'POST', p: '/predict/delete-report', auth: 'Bearer', purpose: 'Deletes one of your reports and turns off its share link.', req: { analysis_id: 'ebe43b6a53cf' }, res: { success: true },
+    errors: [[404, 'Report not found.'], [401, 'Your session has expired. Sign in again.']] },
+  { id: 'predict-share', g: 'predict', m: 'POST', p: '/predict/share', auth: 'Bearer', purpose: 'Creates or revokes a public, read-only link for one of your reports.',
+    req: { is_public: true, report_data: { name: 'ColdLink', '…': '…' } }, res: { is_public: true, share_id: 'coldlink-3f9a1c', message: 'Anyone with the link can view this report.' },
+    errors: [[400, 'report_data is required to create a link.']] },
+  { id: 'predict-share-get', g: 'predict', m: 'GET', p: '/predict/share/{share_id}', auth: 'None', purpose: 'Reads a shared report without signing in.', res: { name: 'ColdLink', feasibility_score: 0.85, '…': '…' },
+    errors: [[404, 'This report isn\'t shared, or the link was turned off by its owner.']] },
+  { id: 'predict-publish', g: 'predict', m: 'POST', p: '/predict/publish', auth: 'Bearer', purpose: () => `Lists a saved report in investor deal flow. Uses the server's copy, so the score can't be edited; refused below ${FACTS.listingMinScore}.`,
+    req: { report: { analysis_id: '…' }, founder_name: 'Sara Khan' }, res: { success: true, listing: { name: 'ColdLink', score: 0.85, city: 'Pakistan' } },
+    errors: [[404, 'Save this report to your library before listing it.'], [400, 'Only ideas scoring 75 or higher can be listed for investors.']] },
+
+  { id: 'simulate-execute', g: 'simulate', m: 'POST', p: '/simulate/execute', auth: 'None', purpose: () => `Applies a plain-English decision to the report's baseline and compares P10, median and P90 across ${FACTS.monteCarloScenarios.toLocaleString()} scenarios. Each call is a step in an in-memory session.`,
+    req: { analysis_id: '…', decision_text: 'Raise prices by 20%', baseline_probability: 0.85, baseline_revenue_mid: 15000, baseline_breakeven_months: 16, baseline_investability: 35 },
+    res: { session_step: 1, impact_label: 'Positive', explanation: '…', metric_comparisons: [{ metric_name: 'Revenue', baseline: { p10_worst: '…', median: '…', p90_best: '…' }, after: { '…': '…' }, direction: 'up' }] },
+    errors: [[422, 'decision_text 3 to 500 characters; baseline_probability 0.05 to 0.95']] },
+  { id: 'simulate-reset', g: 'simulate', m: 'POST', p: '/simulate/reset', auth: 'None', purpose: 'Resets a decision-lab session to the original baseline.', req: { analysis_id: '…' }, res: { status: 'success', message: 'Simulation session reset to original baseline.' }, errors: [] },
+
+  { id: 'portal-feed', g: 'investors', m: 'GET', p: '/portal/investor/feed', alias: '/investor/feed', auth: 'Bearer', purpose: 'Investor directory plus deal-flow listings. Investor emails are only included where this founder\'s intro was accepted.',
+    res: { success: true, investors: [{ id: '…', business_name: 'Indus Angels Collective', category: 'apps', contact_hidden: true }], notifications: ['… deal-flow listings'], total_investors: 19 }, errors: [[401, 'Your session has expired. Sign in again.']] },
+  { id: 'portal-matches', g: 'investors', m: 'POST', p: '/portal/investor/matches', auth: 'Bearer', purpose: () => `Ranks every investor against a report on ${FACTS.fitCriteria} weighted criteria for the chosen raise. Contact details are never included.`,
+    req: { report: { '…': '…' }, ask_usd: 18000 }, res: { ask_usd: 18000, score: 85, sector: 'Agriculture', matches: [{ investor_id: '…', fit: 94, verdict: 'meeting', investor: { business_name: 'Ignite National Grant Programme', contact_hidden: true } }] },
+    errors: [[422, 'Attach a full report (with its metrics) to score investor fit.'], [422, 'ask_usd must be between 0 and 1,000,000,000']] },
+  { id: 'portal-evaluate', g: 'investors', m: 'POST', p: '/portal/investor/evaluate', auth: 'Bearer', purpose: 'The pitch room: one investor\'s fit, strengths, concerns, likely questions, indicative terms and a simulated reply.',
+    req: { report: { '…': '…' }, investor_id: '…', ask_usd: 18000 }, res: { fit: 94, verdict: 'meeting', verdict_label: 'Wants a meeting', breakdown: ['…'], strengths: ['…'], concerns: ['…'], questions: ['…'], terms: { '…': '…' }, reply: '…', simulated: true, investor: { '…': '…' } }, errors: [[404, 'That investor is no longer listed.'], [422, 'Attach a full report (with its metrics) to score investor fit.']] },
+  { id: 'portal-connect', g: 'investors', m: 'POST', p: '/portal/investor/connect', alias: '/investor/connect', auth: 'Bearer', purpose: 'Sends an intro request. Simulated investors reply at once with a fit-based decision.',
+    req: { investor_id: '…', founder_name: 'Sara Khan', founder_email: 'sara@example.com', startup_name: 'AppointHub', message: 'Would you have 20 minutes?' }, res: { message: 'Intro request sent.', request: { id: '…', status: 'accepted', simulated: true, reply: '…' } },
+    errors: [[422, 'Your name and email are required.'], [404, 'That investor is no longer listed.']] },
+  { id: 'portal-sent', g: 'investors', m: 'GET', p: '/portal/requests/sent', auth: 'Bearer', purpose: 'The founder\'s sent intros. investor_email is null until the investor accepts.', res: { requests: [{ status: 'pending', investor_email: null, contact_hidden: true }] }, errors: [[401, 'Your session has expired. Sign in again.']] },
+  { id: 'portal-inbox', g: 'investors', m: 'GET', p: '/portal/investor/requests', auth: 'Bearer', purpose: 'The investor\'s inbox of intro requests.', res: { requests: [{ founder_name: 'Sara Khan', startup_name: 'AppointHub', status: 'pending' }] }, errors: [[401, 'Your session has expired. Sign in again.']] },
+  { id: 'portal-status', g: 'investors', m: 'PUT', p: '/portal/investor/requests/{request_id}', auth: 'Bearer (the investor)', purpose: 'Accepts or declines an intro. Accepting reveals the investor\'s email to that founder.', req: { status: 'accepted' }, res: { request: { status: 'accepted' } }, errors: [[404, 'That request no longer exists.'], [403, 'Only the investor this request was sent to can update it.'], [422, 'status must be pending, accepted or declined']] },
+  { id: 'portal-inv-create', g: 'investors', m: 'POST', p: '/portal/investor/register', alias: '/portal/investor/profile/create · /investor/register', auth: 'Bearer', purpose: 'Creates the signed-in investor\'s profile (category, cheque size, stages, thesis).',
+    req: { business_name: 'Quiet Capital', investor_name: 'Q Investor', firm_type: 'Angel investor', ticket_size: '$10k – $50k', focus_sectors: ['Technology'], location: 'Lahore', email: 'q@example.com' }, res: { message: 'Investor profile created.', profile: { id: '…', business_name: 'Quiet Capital' } }, errors: [[422, 'business_name 2 to 120 characters']] },
+  { id: 'portal-inv-update', g: 'investors', m: 'PUT', p: '/portal/investor/profile/{profile_id}', alias: '/investor/profile/{profile_id}', auth: 'Bearer (owner)', purpose: 'Updates your investor profile.', req: { business_name: 'Quiet Capital', '…': '…' }, res: { message: 'Investor profile updated.', profile: { '…': '…' } }, errors: [[404, 'That investor profile no longer exists.'], [403, 'You can only change your own investor profile.']] },
+  { id: 'portal-inv-delete', g: 'investors', m: 'DELETE', p: '/portal/investor/profile/{profile_id}', alias: '/investor/profile/{profile_id}', auth: 'Bearer (owner)', purpose: 'Removes your investor profile.', res: { message: 'Investor profile deleted.', id: '…' }, errors: [[404, 'That investor profile no longer exists.'], [403, 'You can only change your own investor profile.']] },
+  { id: 'portal-listings', g: 'investors', m: 'GET', p: '/portal/listings', auth: 'Bearer', purpose: 'The founder\'s own deal-flow listings.', res: { listings: [{ name: 'ColdLink', probability: 0.85 }] }, errors: [[401, 'Your session has expired. Sign in again.']] },
+  { id: 'portal-listing-delete', g: 'investors', m: 'DELETE', p: '/portal/listings/{listing_id}', auth: 'Bearer (owner)', purpose: 'Withdraws a listing from deal flow.', res: { success: true, id: '…' }, errors: [[404, 'That listing no longer exists.'], [403, 'You can only change your own listing.']] },
+  { id: 'portal-meta', g: 'investors', m: 'GET', p: '/portal/network/meta', auth: 'Bearer', purpose: () => `The ${FACTS.investorCategories} investor categories with labels and icons.`, res: { investor_categories: { apps: { label: 'Apps & SaaS', icon: 'sparkles' }, '…': '…' } }, errors: [] },
+
+  { id: 'portal-team-feed', g: 'talent', m: 'GET', p: '/portal/team/feed', alias: '/team/feed', auth: 'Bearer', purpose: 'The talent network, optionally ranked by target skills.', res: { talents: ['…'], total: 20 }, errors: [[401, 'Your session has expired. Sign in again.']] },
+  { id: 'portal-team-plan', g: 'talent', m: 'POST', p: '/portal/team/plan', auth: 'Bearer', purpose: 'The first four roles for a report, with hire month, equity band and the three best-matched people from the talent network, plus monthly payroll and the equity split (10% option pool).', req: { report: { '…': '…' } }, res: { startup: 'ColdLink', sector: 'Agriculture', roles: [{ title: 'Operations lead', seniority: 'Senior', hire_month: 1, equity_range: '0.5–1.5%', candidates: ['…'] }], monthly_payroll_pkr: '…', equity: [{ label: 'Founders', pct: '…' }, { label: 'Option pool (ESOP)', pct: 10 }], advice: ['…'] }, errors: [[422, 'Attach a full report (with its metrics) to score investor fit.']] },
+  { id: 'portal-tal-create', g: 'talent', m: 'POST', p: '/portal/team/register', alias: '/portal/team/profile/create · /team/register', auth: 'Bearer', purpose: 'Creates the signed-in person\'s talent profile.', req: { name: 'Demo Talent', primary_skills: ['UI/UX Design', 'Figma'], experience_level: 'Mid-level', availability: 'Full-time' }, res: { message: 'Profile created.', profile: { id: '…' } }, errors: [[422, 'An email is required so founders can reach you.'], [422, 'primary_skills needs at least one skill']] },
+  { id: 'portal-tal-update', g: 'talent', m: 'PUT', p: '/portal/team/profile/{profile_id}', alias: '/team/profile/{profile_id}', auth: 'Bearer (owner)', purpose: 'Updates your talent profile.', req: { headline: 'Product designer', '…': '…' }, res: { message: 'Profile updated.', profile: { '…': '…' } }, errors: [[404, 'That profile no longer exists.'], [403, 'You can only change your own profile.']] },
+  { id: 'portal-tal-delete', g: 'talent', m: 'DELETE', p: '/portal/team/profile/{profile_id}', alias: '/team/profile/{profile_id}', auth: 'Bearer (owner)', purpose: 'Removes your talent profile.', res: { message: 'Profile deleted.', id: '…' }, errors: [[404, 'That profile no longer exists.'], [403, 'You can only change your own profile.']] },
+];
+
+/* Knowledge base for "Ask the docs": [id, title, target (#section or endpoint id), text]. */
+const KB = [
+  ['what', 'What Startup Oracle is', '#s1', () => `Startup Oracle checks a business idea for founders in Pakistan. It compares the idea with ${FACTS.datasetRows} startups, runs a ${FACTS.projectionMonths}-month financial model, and returns a 0 to 100 feasibility score with reasons, a ${FACTS.deckSlides}-slide pitch deck, a business plan, investor matches and a hiring plan.`],
+  ['score', 'How the feasibility score is calculated', '#calc', 'The score blends five factors: peer survival (30%), unit economics (25%), break-even speed (20%), capital sufficiency (15%) and market timing (10%). The blend is divided by the sector risk multiplier, cut by a quarter for a capital-heavy idea on a budget under PKR 1M, and clamped between 15 and 95.'],
+  ['factors', 'The five factor formulas', '#calc', 'Peer survival is the dataset survival rate clamped 0.20 to 0.90. Unit economics is LTV/CAC divided by 4. Break-even speed is 1.20 minus break-even months over 24. Capital sufficiency is 1 when the budget covers the path, otherwise budget over budget plus gap. Market timing is 0.50 plus the timing score over 40. Each is clamped to 0.10 to 1.0 (timing 0.10 to 0.90).'],
+  ['verdict', 'Verdict thresholds', '#tx', 'A failed dealbreaker means Rethink. Otherwise 0.65 or more is Proceed, 0.45 or more is Proceed with changes, and below 0.45 is Rethink. Dealbreakers: break-even within 18 months, funding gap within 25% of the budget, LTV/CAC at least 2.'],
+  ['ltv', 'LTV, CAC and payback', '#calc', 'LTV is price times gross margin divided by monthly churn. LTV/CAC is clamped between 0.1 and 15. Payback months is CAC divided by monthly gross margin per customer.'],
+  ['breakeven', 'Break-even and Pakistan working capital', '#calc', 'Operating break-even is the first projected month with non-negative net. In Pakistan a collection lag is added: 2.5 months for cash-on-delivery sectors, 3.5 months for B2B and SaaS invoice terms, 1.5 months otherwise. The result is rounded and kept between 2 and 36 months.'],
+  ['timing', 'Market timing rules', '#calc', 'Keywords in the idea move the timing score: tax, invoicing or FBR ideas +12; payments or wallets +8; software or apps -8 for USD cloud bills; capital-heavy ideas (warehouses, fleets, cold storage, factories) -10.'],
+  ['projection', 'The financial projection', '#calc', () => `${FACTS.projectionMonths} months are projected. Customers grow logistically toward the obtainable-market ceiling and churn monthly. Costs are variable costs, fixed costs and acquisition of new customers. The first 24 months are returned for charts.`],
+  ['ai', 'What the AI does and does not do', '#s3', 'The language model writes the brand, pitch, plan and suggestions. It never produces the numbers: every figure comes from the deterministic engine and the dataset. Without any key, offline sector playbooks write the report.'],
+  ['llm', 'Which language models are used', 'agent', 'Groq is tried first (openai/gpt-oss-120b, openai/gpt-oss-20b, qwen/qwen3.8-27b, allam-2-7b), then Gemini (gemini-3.5-flash-lite, gemini-flash-latest). With no key, offline sector playbooks are used.'],
+  ['research', 'Live web research', 'tavily', 'With a Tavily key, a research agent searches the web inside fixed budgets: 4 steps, 6 tool calls, 8 seconds per call, 20 seconds total. Web results inform risks and trends but never the financial numbers.'],
+  ['dataset', 'The startup dataset', 'dataset', () => `${FACTS.datasetRows} Pakistani startups with city, category, founding date, funding, rounds, status, labels, failure reason and bootstrap flag. Precedents are found by token cosine similarity filtered to the sector.`],
+  ['auth', 'Authentication and tokens', 'auth', () => `Passwords use PBKDF2-SHA256 with ${FACTS.pbkdf2Iterations.toLocaleString()} iterations. Tokens are HMAC-SHA256 signed, carry the email and an expiry, and last ${FACTS.tokenDays} days. Protected endpoints read the email from the token and return 403 for anyone else's data.`],
+  ['session-secret', 'SESSION_SECRET', '#s5', 'Tokens are signed with SESSION_SECRET. If it is unset, a random secret is generated once and kept in backend/data/session_secret. Set it in production so sign-ins survive restarts.'],
+  ['demo', 'Explore the demo', 'auth-demo', () => `"Explore the demo" on the sign-in page creates a private account for one visitor, as founder, investor or talent, loaded with three sample reports. Demo accounts have no password, cannot be signed into again and are deleted after ${FACTS.demoHours} hours.`],
+  ['contact', 'Investor contact details', 'portal-sent', 'Investor emails are hidden in the directory, in matches and in sent requests until that investor accepts the founder\'s intro. Then the founder sees a Contact unlocked panel with the email.'],
+  ['matching', 'How investor matching works', 'portal-matches', () => `Each investor scores the report on ${FACTS.fitCriteria} criteria: thesis fit, cheque and stage fit, feasibility score, unit economics, market size and risk profile, weighted by that investor. Out-of-thesis deals are capped at 52; a big cheque mismatch caps the fit lower. 75+ means wants a meeting, 55+ interested with conditions.`],
+  ['raise', 'Choosing the raise', 'portal-matches', 'Founders pick their raise: the plan estimate, a preset from $5k to $100k, or any amount from $500 to $50M. The choice is kept per report and used by both Investors and the Pitch room.'],
+  ['investors', 'The investor network', 'network', () => `${FACTS.simulatedInvestors} simulated investors across ${FACTS.investorCategories} categories (apps, fintech, capital markets, consumer, real assets, impact, climate, generalist, debt and non-dilutive), plus any real investors who register. Simulated ones are marked and reply instantly.`],
+  ['talent', 'Talent and team builder', 'portal-team-plan', () => `${FACTS.simulatedTalent} simulated talent profiles plus real members. The team builder picks the first four roles for a report, with hire months and equity bands, matches people by skills, and splits equity with a 10% option pool.`],
+  ['listing', 'Listing in investor deal flow', 'predict-publish', () => `A saved report scoring ${FACTS.listingMinScore} or more can be listed for investors. The server uses its own stored copy, so the score cannot be edited in the browser.`],
+  ['share', 'Sharing a report', 'predict-share', 'A report can be shared as a public read-only link. Turning the link off deletes it; deleting the report also removes its link.'],
+  ['decision', 'The decision lab', 'simulate-execute', () => `A plain-English decision is turned into changes in price, spend or churn and compared at P10, median and P90 across ${FACTS.monteCarloScenarios.toLocaleString()} Latin-hypercube scenarios. Sessions are kept in server memory and can be reset.`],
+  ['storage', 'Where data is stored', '#dm', 'One SQLite file (backend/data/oracle.db by default, or ORACLE_DB_PATH) with tables users, reports, shares and portal_items. The browser caches the session, theme and reports in localStorage. Supabase can mirror reports.'],
+  ['pipeline', 'Request order and errors', '#pipe', 'Requests pass CORS, routing, JSON decoding, the token check, Pydantic validation, the ownership check and the handler. Errors use {"detail": …}: 401 for a missing token, 403 for someone else\'s data, 422 for bad bodies. There is no rate limiter in this version.'],
+  ['run', 'How to run it locally', '#s5', 'Backend: create a virtual environment, pip install -r requirements.txt, then uvicorn app.main:app --reload --port 8000. Frontend: copy .env.example to .env.local, npm install, npm run dev, and open http://localhost:3000.'],
+  ['deploy', 'Deploying', '#s5', 'The frontend can go on Vercel with Root Directory set to frontend and NEXT_PUBLIC_API_URL set to the backend. The backend needs a host with a persistent disk for SQLite (Render, Railway, Fly.io), served over HTTPS, with SESSION_SECRET and CORS_ORIGINS set.'],
+  ['health', 'Health and live status', 'health', 'GET /health reports the database (with latency), language models, live research, Supabase and the network. This page polls it every 10 seconds and colours the diagram.'],
+  ['currency', 'Currency', '#tx', () => `Budgets in rupees are converted at ${FACTS.pkrPerUsd} PKR per USD. Reports for Pakistan show money in PKR; elsewhere in USD.`],
+];
+
+/* Key files, checked to exist in the repository. */
+const KEY_FILES = [
+  ['backend/app/routes/predict.py', 'The analysis pipeline, the what-if model, saving, sharing and listing.'],
+  ['backend/app/engine.py', 'The deterministic financial engine and feasibility score.'],
+  ['backend/app/network.py', 'Investor scoring, simulated replies, terms and the team plan.'],
+  ['backend/app/routes/portal.py', 'Investor and talent endpoints, contact privacy.'],
+  ['backend/app/security.py', 'Signed tokens and the ownership check.'],
+  ['backend/app/store.py', 'The SQLite schema and every read and write.'],
+  ['backend/app/agent.py', 'The bounded research agent.'],
+  ['frontend/src/lib/api.ts', 'The API client: base URL, token header, error handling.'],
+  ['frontend/src/components/AppShell.tsx', 'Navigation, routing guards and the demo banner.'],
+  ['frontend/src/lib/model.ts', 'The browser side of the live financial model.'],
+];
+
+const ENV_VARS = [
+  ['NEXT_PUBLIC_API_URL', 'frontend/.env.local', 'Where the browser finds the API. Defaults to http://127.0.0.1:8000. Wrong here means every screen fails to load data.'],
+  ['SESSION_SECRET', 'backend/.env', 'Signs session tokens. Unset, one is generated into backend/data/; set a long random value in production or everyone is signed out on redeploy.'],
+  ['CORS_ORIGINS', 'backend/.env', 'Extra browser origins allowed to call the API, comma-separated. A deployed frontend must be listed here.'],
+  ['ORACLE_DB_PATH', 'backend/.env', 'Location of the SQLite file. Must be on a persistent disk in production.'],
+  ['GROQ_API_KEY · GEMINI_API_KEY', 'backend/.env', 'Optional. AI-written brand, pitch and plan. Without them, offline playbooks write the words.'],
+  ['TAVILY_API_KEY', 'backend/.env', 'Optional. Live web research during analysis.'],
+  ['SUPABASE_URL · SUPABASE_KEY', 'backend/.env', 'Optional. Google sign-in verification and report mirroring.'],
+  ['NEXT_PUBLIC_SUPABASE_URL · _ANON_KEY', 'frontend/.env.local', 'Optional. Shows "Continue with Google".'],
+];
+
+const RUN_STEPS = [
+  { t: 'Install the backend', why: 'A virtual environment keeps the Python packages for this project only.', cmd: 'cd backend\npython -m venv .venv && source .venv/bin/activate\npip install -r requirements.txt\ncp .env.example .env' },
+  { t: 'Start the API', why: 'The database file and session secret are created on first start.', cmd: 'uvicorn app.main:app --reload --port 8000' },
+  { t: 'Install the frontend', why: 'In a second terminal. The env file tells the app where the API is.', cmd: 'cd frontend\ncp .env.example .env.local\nnpm install' },
+  { t: 'Start the app', why: 'Opens on http://localhost:3000.', cmd: 'npm run dev' },
+  { t: 'Try it', why: 'Click "Explore the demo" on the sign-in page for a pre-loaded founder, investor or talent account. Or create local test accounts:', cmd: 'cd backend && python -m scripts.seed_demo' },
+];
+
+const APP_LINKS = [
+  ['Sign in', '/login'], ['Create an account', '/login?mode=signup'], ['New analysis', '/'], ['Reports', '/reports'], ['Investors', '/investor'], ['Settings', '/settings'],
+];
+
+/* ==========================================================================
+   Utilities
+   ========================================================================== */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const val = (v) => (typeof v === 'function' ? v() : v);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
+/* Python's round(): half-to-even on exact halves. */
+function pyRound(x, nd = 0) {
+  const m = 10 ** nd, y = x * m;
+  if (Math.abs(y - Math.trunc(y)) === 0.5) return (2 * Math.round(y / 2)) / m;
+  return Math.round(y) / m;
+}
+const pyInt = (x) => Math.trunc(x);
+const svgEl = (tag, attrs = {}) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+function jsonHtml(obj) {
+  const s = typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2);
+  return esc(s).replace(/(&quot;[^&]*?&quot;)(\s*:)/g, '<span class="kv">$1</span>$2')
+    .replace(/:\s(&quot;.*?&quot;)/g, ': <span class="ks">$1</span>')
+    .replace(/:\s(-?\d[\d.]*|true|false|null)/g, ': <span class="kn">$1</span>');
+}
+const endpointCount = ENDPOINTS.length;
+const FACT_VIEW = {
+  datasetRows: () => FACTS.datasetRows.toLocaleString(), endpointCount: () => endpointCount, kbCount: () => KB.length,
+};
+
+// API base: ?api= from the app's link (remembered for the tab), local API in development, same origin otherwise.
+const API_BASE = (() => {
+  const q = new URLSearchParams(location.search).get('api');
+  if (q && /^https?:\/\//.test(q)) { try { sessionStorage.setItem('so_walkthrough_api', q); } catch (e) {} return q.replace(/\/$/, ''); }
+  try { const s = sessionStorage.getItem('so_walkthrough_api'); if (s) return s; } catch (e) {}
+  return location.protocol === 'file:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://127.0.0.1:8000' : location.origin;
+})();
+const APP_BASE = location.protocol === 'file:' ? 'http://localhost:3000' : location.origin;
+
+/* ==========================================================================
+   Theme
+   ========================================================================== */
+function applyTheme(mode) {
+  const t = mode === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : mode;
+  document.documentElement.dataset.theme = t;
+  $$('[data-theme-set]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themeSet === mode)));
+}
+(function initTheme() {
+  let mode = 'system';
+  try { mode = localStorage.getItem('so-theme') || 'system'; } catch (e) {}
+  applyTheme(mode);
+  $$('[data-theme-set]').forEach((b) => b.addEventListener('click', () => {
+    const m = b.dataset.themeSet;
+    try { if (m === 'system') localStorage.removeItem('so-theme'); else localStorage.setItem('so-theme', m); } catch (e) {}
+    applyTheme(m);
+  }));
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { let m = 'system'; try { m = localStorage.getItem('so-theme') || 'system'; } catch (e) {} if (m === 'system') applyTheme('system'); });
+})();
+
+/* Facts in prose */
+$$('[data-fact]').forEach((el) => { el.textContent = FACT_VIEW[el.dataset.fact](); });
+
+/* ==========================================================================
+   Highlighter strokes + scroll spy
+   ========================================================================== */
+(function () {
+  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('drawn'); io.unobserve(e.target); } }), { threshold: 0.8 });
+  $$('.hl').forEach((h) => (reduced ? h.classList.add('drawn') : io.observe(h)));
+  const links = $$('.steps a');
+  const spy = new IntersectionObserver((es) => es.forEach((e) => {
+    if (e.isIntersecting) links.forEach((a) => { const on = a.getAttribute('href') === '#' + e.target.id; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+  }), { rootMargin: '-45% 0px -50% 0px' });
+  $$('section.sec').forEach((s) => spy.observe(s));
+})();
+
+/* ==========================================================================
+   1 Loop
+   ========================================================================== */
+(function loop() {
+  const track = $('#loop-track'), detail = $('#loop-detail');
+  let cur = 0, playing = !reduced, timer = null;
+  const ringSvg = svgEl('svg', { class: 'ring', viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+  ringSvg.appendChild(svgEl('ellipse', { cx: 50, cy: 50, rx: 38, ry: 36, fill: 'none', stroke: 'var(--line-2)', 'stroke-width': 0.5, 'stroke-dasharray': '1.5 1.5', 'vector-effect': 'non-scaling-stroke' }));
+  track.appendChild(ringSvg);
+  const pos = (i) => { const a = -Math.PI / 2 + (i / STATIONS.length) * Math.PI * 2; return [50 + 38 * Math.cos(a), 50 + 36 * Math.sin(a)]; };
+  const marker = document.createElement('div'); marker.className = 'marker'; track.appendChild(marker);
+  const btns = STATIONS.map((s, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'station';
+    const [x, y] = pos(i); b.style.left = x + '%'; b.style.top = y + '%';
+    b.innerHTML = `<span class="disc"><svg class="icon" style="width:22px;height:22px"><use href="#${s.icon}"/></svg></span><span class="lbl">${esc(s.title)}</span>`;
+    b.setAttribute('aria-label', `${String(i + 1).padStart(2, '0')} ${s.title}`);
+    b.addEventListener('click', () => { go(i); setPlaying(false); });
+    track.appendChild(b); return b;
+  });
+  const mocks = {
+    describe: `<div class="muted">What are you building?</div><div style="margin:8px 0;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel)">A booking marketplace for cold-storage space near Sargodha…</div><div class="row"><span>Location</span><b>Pakistan</b></div><div class="row"><span>Budget</span><b>PKR 1.5M – 5M</b></div>`,
+    analyse: `<div class="row"><span>Precedents</span><span class="pill">done</span></div><div class="row"><span>Live research</span><span class="pill" style="background:var(--warn-soft);color:var(--warn)">skipped</span></div><div class="row"><span>Writing</span><span class="pill">offline</span></div><div class="row"><span>Financial model</span><span class="pill">36 months</span></div>`,
+    report: `<div style="display:flex;gap:12px;align-items:center"><svg class="ring" viewBox="0 0 54 54"><circle cx="27" cy="27" r="22" fill="none" stroke="var(--paper-2)" stroke-width="6"/><circle cx="27" cy="27" r="22" fill="none" stroke="var(--accent)" stroke-width="6" stroke-dasharray="117.5 138.2" transform="rotate(-90 27 27)" stroke-linecap="round"/><text x="27" y="31" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink)">85</text></svg><div><b>ColdLink</b><div class="muted">Proceed · break-even month 2</div></div></div><div class="bar" style="width:90%"></div><div class="bar" style="width:64%"></div>`,
+    raise: `<div class="row"><span>Ignite National Grant Programme</span><b>94</b></div><div class="row"><span>Lahore Launchpad Accelerator</span><b>93</b></div><div class="row"><span>Peshawar Frontier Angels</span><b>91</b></div><div class="row"><span>Your raise</span><b>$18k</b></div>`,
+    build: `<div class="row"><span>"Raise prices 20%"</span><span class="pill">Positive</span></div><div class="row"><span>Revenue P10 · P50 · P90</span><b class="tab">↑</b></div><div class="row"><span>First hires</span><b>4 roles</b></div>`,
+  };
+  function render() {
+    const s = STATIONS[cur];
+    btns.forEach((b, i) => (i === cur ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current')));
+    const [x, y] = pos(cur); marker.style.left = x + '%'; marker.style.top = `calc(${y}% - 34px)`;
+    marker.style.transition = reduced ? 'none' : 'left .7s cubic-bezier(.2,.8,.2,1), top .7s cubic-bezier(.2,.8,.2,1)';
+    $('#loop-pos').textContent = `${String(cur + 1).padStart(2, '0')} of ${String(STATIONS.length).padStart(2, '0')}`;
+    detail.innerHTML = `<div class="eyebrow"><b>${String(cur + 1).padStart(2, '0')}</b> ${esc(s.title)}</div><h3>${esc(s.head)}</h3><p style="margin:0;color:var(--ink-2)">${esc(val(s.body))}</p><div class="mock" aria-hidden="true">${mocks[s.mock]}</div><div><div class="muted small" style="margin-bottom:6px">Powered by</div><div class="ep-links">${s.eps.map(epLink).join('')}</div></div>`;
+  }
+  function go(i) { cur = (i + STATIONS.length) % STATIONS.length; render(); }
+  function setPlaying(p) {
+    playing = p; clearInterval(timer);
+    const b = $('#loop-play'); b.innerHTML = `<svg class="icon" style="width:14px;height:14px"><use href="#${p ? 'i-pause' : 'i-play'}"/></svg><span>${p ? 'Pause' : 'Play'}</span>`;
+    b.setAttribute('aria-label', p ? 'Pause the loop' : 'Play the loop');
+    if (p) timer = setInterval(() => go(cur + 1), 4200);
+  }
+  $('#loop-play').addEventListener('click', () => setPlaying(!playing));
+  $('#loop-prev').addEventListener('click', () => { setPlaying(false); go(cur - 1); });
+  $('#loop-next').addEventListener('click', () => { setPlaying(false); go(cur + 1); });
+  track.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); setPlaying(false); go(cur + 1); btns[cur].focus(); }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); setPlaying(false); go(cur - 1); btns[cur].focus(); }
+  });
+  render(); setPlaying(playing);
+})();
+
+function epLink(id) {
+  const e = ENDPOINTS.find((x) => x.id === id);
+  if (!e) return '';
+  return `<a class="ep-link" href="#endpoint-${e.id}" data-ep="${e.id}"><span class="m ${e.m}">${e.m}</span>${esc(e.p)}</a>`;
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-ep]');
+  if (a) { e.preventDefault(); openEndpoint(a.dataset.ep, true); }
+});
+
+/* Specs and layers */
+(function specs() {
+  const items = [
+    [FACTS.datasetRows, 'startups in the precedent dataset'],
+    [Object.keys(FACTOR_WEIGHTS).length, 'weighted factors in the feasibility score'],
+    [Object.keys(SECTOR_PROFILES).length, 'sector profiles with default economics'],
+    [FACTS.projectionMonths, 'months projected for every report'],
+    [FACTS.simulatedInvestors, 'simulated investors across ' + FACTS.investorCategories + ' categories'],
+    [FACTS.simulatedTalent, 'simulated talent profiles'],
+    [FACTS.deckSlides, 'slides in the generated pitch deck'],
+    [endpointCount, 'API endpoints'],
+  ];
+  $('#specs').innerHTML = items.map(([v, k]) => `<div class="spec"><div class="v">${Number(v).toLocaleString()}</div><div class="k">${esc(k)}</div></div>`).join('');
+  const layers = [
+    ['i-coin', 'Investor network', () => `${FACTS.simulatedInvestors} simulated investors plus real members, ranked on ${FACTS.fitCriteria} criteria for your chosen raise.`],
+    ['i-team', 'Talent network', 'Profiles matched by skill to the first four roles of a report.'],
+    ['i-cpu', 'Decision lab', () => `What-if decisions compared across ${FACTS.monteCarloScenarios.toLocaleString()} scenarios.`],
+    ['i-doc', 'Pitch room & deck', () => `Rehearse with one investor; export a ${FACTS.deckSlides}-slide deck.`],
+    ['i-check', 'Sharing & listing', () => `Read-only links, and deal-flow listing at a score of ${FACTS.listingMinScore}+.`],
+    ['i-play', 'Explore the demo', () => `Private, pre-loaded accounts for founders, investors and talent, cleared after ${FACTS.demoHours} hours.`],
+  ];
+  $('#layers').innerHTML = layers.map(([i, t, d]) => `<div class="layer panel"><h4><svg class="icon" style="color:var(--accent)"><use href="#${i}"/></svg>${esc(t)}</h4><p>${esc(val(d))}</p></div>`).join('');
+})();
+
+/* ==========================================================================
+   2 Diagram
+   ========================================================================== */
+const STATUS = {}; // status key -> {s: ok|warn|bad|unk, label}
+let dgSelected = 'api';
+const LAYOUTS = {
+  wide: { w: 1000, colW: 230, gap: 20, nodeH: 52, rowGap: 14, padTop: 44 },
+  narrow: { w: 380, nodeW: 170, nodeH: 50, rowGap: 12, gapX: 12, padTop: 36, panelGap: 16 },
+};
+function layoutDiagram() {
+  const narrow = $('#dg').parentElement.clientWidth < 640;
+  const pos = {}, panels = [];
+  if (!narrow) {
+    const L = LAYOUTS.wide;
+    let maxRows = Math.max(...PANELS.map((p) => NODES.filter((n) => n.panel === p.id).length));
+    const h = L.padTop + maxRows * (L.nodeH + L.rowGap) + 10;
+    PANELS.forEach((p, ci) => {
+      const x = 10 + ci * (L.colW + L.gap);
+      const nodes = NODES.filter((n) => n.panel === p.id);
+      const used = nodes.length * (L.nodeH + L.rowGap);
+      const off = (maxRows * (L.nodeH + L.rowGap) - used) / 2;
+      panels.push({ p, x, y: 6, w: L.colW, h });
+      nodes.forEach((n, ri) => { pos[n.id] = { x: x + 12, y: L.padTop + off + ri * (L.nodeH + L.rowGap), w: L.colW - 24, h: L.nodeH }; });
+    });
+    return { w: L.w, h: h + 14, pos, panels };
+  }
+  const L = LAYOUTS.narrow; let y = 6;
+  PANELS.forEach((p) => {
+    const nodes = NODES.filter((n) => n.panel === p.id);
+    const rows = Math.ceil(nodes.length / 2);
+    const h = L.padTop + rows * (L.nodeH + L.rowGap);
+    panels.push({ p, x: 4, y, w: L.w - 8, h });
+    nodes.forEach((n, i) => { pos[n.id] = { x: 14 + (i % 2) * (L.nodeW + L.gapX), y: y + L.padTop + Math.floor(i / 2) * (L.nodeH + L.rowGap), w: L.nodeW, h: L.nodeH }; });
+    y += h + L.panelGap;
+  });
+  return { w: L.w, h: y, pos, panels };
+}
+function drawDiagram() {
+  const svg = $('#dg'); svg.innerHTML = '';
+  const { w, h, pos, panels } = layoutDiagram();
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  panels.forEach(({ p, x, y, w: pw, h: ph }) => {
+    const g = svgEl('g', { class: 'dg-panel' });
+    g.appendChild(svgEl('rect', { x, y, width: pw, height: ph, rx: 14 }));
+    const t = svgEl('text', { x: x + 14, y: y + 22 }); t.textContent = p.label;
+    const m = svgEl('tspan', { class: 'meta', dx: 8 }); m.textContent = p.meta; t.appendChild(m);
+    g.appendChild(t); svg.appendChild(g);
+  });
+  const edgeG = svgEl('g'); svg.appendChild(edgeG);
+  NODE_EDGES.forEach(([a, b]) => {
+    const A = pos[a], B = pos[b]; if (!A || !B) return;
+    let x1, y1, x2, y2;
+    if (Math.abs(A.x - B.x) > 30) { const r = A.x < B.x; x1 = r ? A.x + A.w : A.x; x2 = r ? B.x : B.x + B.w; y1 = A.y + A.h / 2; y2 = B.y + B.h / 2; }
+    else { x1 = A.x + A.w / 2; x2 = B.x + B.w / 2; const d = A.y < B.y; y1 = d ? A.y + A.h : A.y; y2 = d ? B.y : B.y + B.h; }
+    const horiz = Math.abs(x2 - x1) > Math.abs(y2 - y1);
+    const c = horiz ? `M${x1},${y1} C${(x1 + x2) / 2},${y1} ${(x1 + x2) / 2},${y2} ${x2},${y2}` : `M${x1},${y1} C${x1},${(y1 + y2) / 2} ${x2},${(y1 + y2) / 2} ${x2},${y2}`;
+    edgeG.appendChild(svgEl('path', { d: c, class: 'dg-edge', 'data-a': a, 'data-b': b }));
+  });
+  NODES.forEach((n, i) => {
+    const P = pos[n.id];
+    const g = svgEl('g', { class: 'dg-node', tabindex: i === 0 ? 0 : -1, role: 'button', 'data-id': n.id, 'aria-label': `${n.title}, ${n.kicker}` });
+    g.appendChild(svgEl('rect', { class: 'box', x: P.x, y: P.y, width: P.w, height: P.h, rx: 11 }));
+    const t = svgEl('text', { class: 't', x: P.x + 12, y: P.y + 21 }); t.textContent = n.title; g.appendChild(t);
+    const k = svgEl('text', { class: 'k', x: P.x + 12, y: P.y + 38 }); k.textContent = n.kicker; g.appendChild(k);
+    g.appendChild(svgEl('circle', { class: 'st unk', cx: P.x + P.w - 13, cy: P.y + 13, r: 5, 'data-status': n.status }));
+    g.addEventListener('click', () => selectNode(n.id));
+    g.addEventListener('keydown', (e) => nodeKey(e, n.id));
+    svg.appendChild(g);
+  });
+  paintStatus(); selectNode(dgSelected, false);
+}
+function nodeKey(e, id) {
+  const { pos } = layoutDiagram();
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectNode(id); return; }
+  const dirs = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
+  const d = dirs[e.key]; if (!d) return;
+  e.preventDefault();
+  const A = pos[id]; let best = null, bestD = Infinity;
+  NODES.forEach((n) => {
+    if (n.id === id) return;
+    const B = pos[n.id], dx = B.x - A.x, dy = B.y - A.y;
+    if (d[0] && Math.sign(dx) !== d[0]) return; if (d[1] && Math.sign(dy) !== d[1]) return;
+    if (d[0] && Math.abs(dx) < 5) return; if (d[1] && Math.abs(dy) < 5) return;
+    const dist = d[0] ? Math.abs(dx) + Math.abs(dy) * 2.5 : Math.abs(dy) + Math.abs(dx) * 2.5;
+    if (dist < bestD) { bestD = dist; best = n.id; }
+  });
+  if (best) focusNode(best);
+}
+function focusNode(id) {
+  $$('.dg-node').forEach((g) => g.setAttribute('tabindex', g.dataset.id === id ? 0 : -1));
+  const g = $(`.dg-node[data-id="${id}"]`); if (g) g.focus();
+  selectNode(id);
+}
+function selectNode(id, announce = true) {
+  dgSelected = id;
+  const n = NODES.find((x) => x.id === id);
+  const near = new Set([id]);
+  $$('.dg-edge').forEach((p) => {
+    const on = p.dataset.a === id || p.dataset.b === id;
+    p.classList.toggle('on', on); p.classList.toggle('dim', !on);
+    if (on) { near.add(p.dataset.a); near.add(p.dataset.b); }
+  });
+  $$('.dg-node').forEach((g) => { g.classList.toggle('sel', g.dataset.id === id); g.classList.toggle('dim', !near.has(g.dataset.id)); });
+  const st = STATUS[n.status] || { s: 'unk', label: 'Checking…' };
+  const links = NODE_EDGES.filter(([a, b]) => a === id || b === id).map(([a, b, l]) => {
+    const other = NODES.find((x) => x.id === (a === id ? b : a));
+    return a === id ? `${l} <b>${esc(other.title)}</b>` : `<b>${esc(other.title)}</b> ${l} this`;
+  });
+  $('#node-card').innerHTML = `<div class="eyebrow">${esc(PANELS.find((p) => p.id === n.panel).label)} · ${esc(n.kicker)}</div><h3>${esc(n.title)}</h3>
+    <div class="status-line"><span class="dot ${st.s === 'unk' ? '' : st.s}"></span>${esc(st.label)}</div>
+    <p style="margin:0;color:var(--ink-2);font-size:14.5px">${esc(val(n.desc))}</p>
+    <div><div class="muted small" style="margin-bottom:4px">Connections</div><ul>${links.map((l) => `<li>${l}</li>`).join('')}</ul></div>
+    <div><div class="muted small" style="margin-bottom:6px">Files</div><div style="display:flex;flex-wrap:wrap;gap:6px">${n.files.map((f) => `<span class="tag">${esc(f)}</span>`).join('')}</div></div>`;
+  if (!announce) return;
+}
+window.addEventListener('resize', (() => { let t, wasNarrow = null; return () => { clearTimeout(t); t = setTimeout(() => { const nw = $('#dg').parentElement.clientWidth < 640; if (nw !== wasNarrow) { wasNarrow = nw; drawDiagram(); } }, 150); }; })());
+
+/* Live status */
+function setStatus(key, s, label) { STATUS[key] = { s, label }; }
+function paintStatus() {
+  $$('.st').forEach((c) => { const st = STATUS[c.dataset.status]; c.setAttribute('class', 'st ' + (st ? st.s : 'unk')); });
+  const n = NODES.find((x) => x.id === dgSelected); if (n && $('#node-card').innerHTML) selectNode(dgSelected, false);
+}
+async function pollHealth() {
+  setStatus('web', 'ok', 'This page is being served by the web app');
+  let storageOk = true; try { localStorage.setItem('so_wt_probe', '1'); localStorage.removeItem('so_wt_probe'); } catch (e) { storageOk = false; }
+  setStatus('storage', storageOk ? 'ok' : 'bad', storageOk ? 'Available' : 'Blocked by the browser');
+  const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 4000);
+  const t0 = performance.now();
+  try {
+    const r = await fetch(API_BASE + '/health', { signal: ctrl.signal, cache: 'no-store' });
+    clearTimeout(to);
+    const ms = Math.round(performance.now() - t0);
+    const d = await r.json(); const c = d.checks || {};
+    setStatus('api', 'ok', `Answering in ${ms} ms · version ${d.version}`);
+    const db = c.database || {};
+    setStatus('database', db.status === 'ok' ? 'ok' : 'bad', db.status === 'ok' ? `SQLite answering in ${db.latency_ms} ms` : 'Database not answering');
+    const prov = (c.llm && c.llm.providers) || [];
+    setStatus('llm', prov.length ? 'ok' : 'warn', prov.length ? `Using ${prov.join(', then ')}` : 'No AI key: offline playbooks write the words');
+    setStatus('groq', prov.includes('groq') ? 'ok' : 'warn', prov.includes('groq') ? 'Configured' : 'Not configured (GROQ_API_KEY)');
+    setStatus('gemini', prov.includes('gemini') ? 'ok' : 'warn', prov.includes('gemini') ? 'Configured' : 'Not configured (GEMINI_API_KEY)');
+    const lr = c.live_research || {};
+    setStatus('live_research', lr.status === 'ok' ? 'ok' : 'warn', lr.status === 'ok' ? 'Configured' : 'Not configured (TAVILY_API_KEY)');
+    const sb = c.supabase || {};
+    setStatus('supabase', sb.status === 'ok' ? 'ok' : 'warn', sb.status === 'ok' ? 'Connected' : 'Not configured (optional)');
+    const all = d.status === 'ok';
+    $('#live-dot').className = 'dot ' + (all ? 'ok' : 'warn');
+    $('#live-text').textContent = all ? `Live · API ${ms} ms` : 'Live · degraded';
+    $('#live-note').classList.remove('show');
+  } catch (err) {
+    clearTimeout(to);
+    let blocked = false;
+    try { await fetch(API_BASE + '/health', { mode: 'no-cors', cache: 'no-store' }); blocked = true; } catch (e) {}
+    ['api', 'database', 'llm', 'groq', 'gemini', 'live_research', 'supabase'].forEach((k) => setStatus(k, blocked ? 'warn' : 'bad', blocked ? 'Answering, but this origin is not in CORS_ORIGINS' : 'Not answering'));
+    $('#live-dot').className = 'dot ' + (blocked ? 'warn' : 'bad');
+    $('#live-text').textContent = blocked ? 'API blocked by CORS' : 'API offline';
+    const note = $('#live-note'); note.classList.add('show');
+    note.innerHTML = blocked
+      ? `The API at <code>${esc(API_BASE)}</code> answered, but refused this page's origin. Add <code>${esc(location.origin)}</code> to <code>CORS_ORIGINS</code> in <code>backend/.env</code>.`
+      : `Nothing answered at <code>${esc(API_BASE)}</code>. Start the API with <code>cd backend && uvicorn app.main:app --reload --port 8000</code>, or open this page from the app's "How Startup Oracle works" link so it knows where the API lives. Everything else on this page still works.`;
+  }
+  paintStatus();
+}
+drawDiagram(); pollHealth(); setInterval(pollHealth, 10000);
+
+/* ==========================================================================
+   3.1 Pipeline
+   ========================================================================== */
+(function pipeline() {
+  const track = $('#pipe-track'), dot = $('#pipe-dot');
+  const stages = PIPE.map((p) => { const d = document.createElement('div'); d.className = 'stage'; d.innerHTML = `<b>${esc(p.name)}</b><span>${esc(p.job)}</span>`; track.appendChild(d); return d; });
+  let run = 0;
+  const scen = $('#pipe-scen');
+  PIPE_SCENARIOS.forEach((s, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = s.label;
+    b.addEventListener('click', () => { $$('.chip', scen).forEach((c) => c.setAttribute('aria-pressed', 'false')); b.setAttribute('aria-pressed', 'true'); send(s); });
+    scen.appendChild(b); if (i === 0) b.setAttribute('aria-pressed', 'true');
+  });
+  async function send(s) {
+    const id = ++run;
+    stages.forEach((st) => (st.className = 'stage'));
+    dot.className = 'pipe-dot'; dot.style.left = '4%';
+    const log = $('#pipe-log'); log.innerHTML = `<div>→ ${esc(s.req)}</div>`;
+    $('#pipe-res').innerHTML = ''; $('#pipe-status').textContent = '';
+    const stopAt = s.stop ? PIPE.findIndex((p) => p.id === s.stop) : PIPE.findIndex((p) => p.id === 'handler');
+    for (let i = 0; i < PIPE.length; i++) {
+      if (id !== run) return;
+      const p = PIPE[i];
+      const left = 4 + (92 / (PIPE.length - 1)) * i;
+      dot.style.left = left + '%';
+      await new Promise((r) => setTimeout(r, reduced ? 0 : 380));
+      if (id !== run) return;
+      if (p.id === 'errors') { stages[i].className = 'stage skip'; continue; }
+      if (i < stopAt) {
+        stages[i].className = 'stage pass';
+        const extra = s.note && s.note[p.id] ? ` (${s.note[p.id]})` : '';
+        log.insertAdjacentHTML('beforeend', `<div>✓ ${esc(p.name)}${esc(extra)}</div>`);
+      } else if (i === stopAt) {
+        if (s.stop) {
+          stages[i].className = 'stage stop'; dot.classList.add('stop');
+          log.insertAdjacentHTML('beforeend', `<div style="color:var(--bad)">✕ ${esc(p.name)} stopped the request</div>`);
+        } else {
+          stages[i].className = 'stage pass'; dot.classList.add('done');
+          log.insertAdjacentHTML('beforeend', `<div>✓ ${esc(p.name)}: ${esc(s.logs.handler)}</div>`);
+        }
+      } else stages[i].className = 'stage skip';
+    }
+    $('#pipe-status').textContent = s.status;
+    $('#pipe-status').style.color = s.stop ? 'var(--bad)' : 'var(--ok)';
+    $('#pipe-res').innerHTML = jsonHtml(s.res);
+    log.insertAdjacentHTML('beforeend', `<div>← ${esc(s.status)}</div>`);
+  }
+  send(PIPE_SCENARIOS[0]);
+})();
+
+/* ==========================================================================
+   3.2 + 3.3 Transaction and calculator
+   ========================================================================== */
+(function transaction() {
+  const list = $('#tx-list'), body = $('#tx-body'), state = $('#tx-state');
+  let cur = -1, playing = false, timer = null;
+  const btns = TX.map((s, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'tab');
+    b.innerHTML = `<span class="i">${String(i + 1).padStart(2, '0')}</span><span>${esc(s.name)}</span>`;
+    b.addEventListener('click', () => { stop(); go(i); });
+    list.appendChild(b); return b;
+  });
+  function stateAt(i) { const s = {}; TX_STATE.forEach(([k, , d]) => (s[k] = d)); for (let j = 0; j <= i; j++) Object.assign(s, TX[j].set); return s; }
+  function render(prevI) {
+    const s = cur >= 0 ? TX[cur] : null;
+    btns.forEach((b, i) => { b.classList.toggle('done', i < cur); if (i === cur) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); b.setAttribute('aria-selected', String(i === cur)); });
+    body.innerHTML = s ? `<div class="eyebrow"><b>Step ${String(cur + 1).padStart(2, '0')}</b> of ${TX.length}</div><h3>${esc(s.name)}</h3>
+      <div><span class="tag">${esc(s.fn)}</span></div>
+      <p style="margin:0;color:var(--ink-2)">${esc(val(s.text))}</p>
+      ${s.tables.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="muted small">Touches</span>${s.tables.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : '<div class="muted small">Pure computation, no storage touched.</div>'}
+      <div class="tx-ctrl">${ctrlHtml()}</div>`
+      : `<div class="eyebrow"><b>POST</b> /predict/analyze</div><h3>${TX.length} steps, always in this order</h3><p style="margin:0;color:var(--ink-2)">Retrieval comes before research so the dataset anchors everything; the financial model runs after the writing so no AI text can change a number; saving comes last so a failed analysis never leaves half a report. Press play to follow ColdLink through it.</p><div class="tx-ctrl">${ctrlHtml()}</div>`;
+    const now = stateAt(cur), before = prevI === undefined ? now : stateAt(prevI);
+    state.innerHTML = `<div class="eyebrow">ColdLink, live</div>` + TX_STATE.map(([k, l]) => `<div class="row"><span class="muted">${esc(l)}</span><b class="${now[k] !== before[k] ? 'changed' : ''}">${esc(now[k])}</b></div>`).join('');
+    $('#tx-play')?.addEventListener('click', () => (playing ? stop() : play()));
+    $('#tx-prev')?.addEventListener('click', () => { stop(); go(cur - 1); });
+    $('#tx-next')?.addEventListener('click', () => { stop(); go(cur + 1); });
+    $('#tx-reset')?.addEventListener('click', () => { stop(); go(-1); });
+  }
+  function ctrlHtml() {
+    return `<button type="button" class="btn sm primary" id="tx-play"><svg class="icon" style="width:14px;height:14px"><use href="#${playing ? 'i-pause' : 'i-play'}"/></svg>${playing ? 'Pause' : 'Play'}</button>
+      <button type="button" class="btn sm" id="tx-prev" aria-label="Previous step" ${cur < 0 ? 'disabled' : ''}><svg class="icon" style="width:14px;height:14px"><use href="#i-prev"/></svg></button>
+      <button type="button" class="btn sm" id="tx-next" aria-label="Next step" ${cur >= TX.length - 1 ? 'disabled' : ''}><svg class="icon" style="width:14px;height:14px"><use href="#i-next"/></svg></button>
+      <button type="button" class="btn sm" id="tx-reset"><svg class="icon" style="width:14px;height:14px"><use href="#i-reset"/></svg>Reset</button>`;
+  }
+  function go(i) { const prev = cur; cur = clamp(i, -1, TX.length - 1); render(prev); }
+  function play() { playing = true; if (cur >= TX.length - 1) cur = -1; go(cur + 1); timer = setInterval(() => { if (cur >= TX.length - 1) stop(); else go(cur + 1); }, reduced ? 1200 : 2600); render(); }
+  function stop() { playing = false; clearInterval(timer); render(); }
+  list.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); stop(); go(cur + 1); btns[cur]?.focus(); } if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); stop(); go(cur - 1); btns[Math.max(cur, 0)]?.focus(); } });
+  render();
+})();
+
+/* The engine, ported from app/engine.py run_deterministic_financial_engine. */
+function sectorProfile(ind) {
+  const s = ind.toLowerCase(); const has = (ks) => ks.some((k) => s.includes(k));
+  if (has(['saas', 'software', 'enterprise', 'b2b', 'technology'])) return SECTOR_PROFILES.saas;
+  if (has(['fintech', 'finance', 'bank', 'payment'])) return SECTOR_PROFILES.fintech;
+  if (has(['logistics', 'freight', 'transport', 'courier', 'mobility'])) return SECTOR_PROFILES.logistics;
+  if (has(['e-commerce', 'ecommerce', 'retail', 'marketplace'])) return SECTOR_PROFILES.ecommerce;
+  if (has(['food', 'delivery', 'restaurant', 'catering'])) return SECTOR_PROFILES.food;
+  if (has(['health', 'medical', 'clinic', 'pharma'])) return SECTOR_PROFILES.health;
+  if (has(['edtech', 'education', 'learning'])) return SECTOR_PROFILES.edtech;
+  if (has(['agri', 'farm', 'crop', 'agriculture'])) return SECTOR_PROFILES.agritech;
+  return SECTOR_PROFILES.default;
+}
+function timingOf(idea, ind, budgetPkr) {
+  const i = (idea || '').toLowerCase(), d = (ind || '').toLowerCase();
+  const heavy = ASSET_HEAVY.some((k) => i.includes(k)) || ['logistics & transport', 'logistics', 'manufacturing & hardware', 'manufacturing'].some((k) => d.includes(k));
+  const soft = ['technology', 'saas', 'software'].some((k) => d.includes(k)) || ['saas', 'software', 'app', 'portal', 'platform', 'ai tool'].some((k) => i.includes(k));
+  let score = 0; const notes = []; let verdict = 'Neutral';
+  if (['tax', 'invoic', 'fbr', 'pos', 'accounting', 'ledger', 'compliance'].some((k) => i.includes(k))) { score += 12; notes.push('FBR digital invoicing tailwind +12'); verdict = 'Favorable Macro Timing'; }
+  else if (['payment', 'checkout', 'raast', 'wallet', 'fintech'].some((k) => i.includes(k))) { score += 8; notes.push('Raast digital payments tailwind +8'); verdict = 'Favorable Macro Timing'; }
+  if (soft) { score -= 8; notes.push('USD cloud bills vs PKR revenue −8'); }
+  if (heavy) { score -= 10; notes.push('Fuel and asset financing headwind −10'); if (verdict === 'Neutral') verdict = 'Challenging Macro Timing'; }
+  return { heavy, underfunded: heavy && budgetPkr < 1000000, score, notes, verdict };
+}
+function runEngine(a) {
+  const ind = (a.industry || '').toLowerCase(); const prof = sectorProfile(ind);
+  const num = (v, d, lo, hi) => clamp(v === undefined || v === null || Number.isNaN(+v) ? d : +v, lo, hi);
+  const budget = Math.max(0, +a.budget_usd || 0);
+  const price = num(a.unit_price_usd, prof.price, 0.25, 20000);
+  const vc = num(a.variable_cost_fraction, prof.var_cost, 0.10, 0.85);
+  const cac = num(a.cac_usd, prof.cac, 2.0, 5000);
+  const defFixed = budget > 0 ? clamp(budget * 0.05, prof.fixed * 0.35, prof.fixed * 1.5) : prof.fixed;
+  const fixed = num(a.monthly_fixed_costs_usd, defFixed, 50, 250000);
+  const growth = num(a.monthly_growth_rate, prof.growth, 0, 0.60);
+  const churn = num(a.monthly_churn_rate, prof.churn, 0.01, 0.35);
+  const inferred = Math.max(10, Math.min(pyInt(budget / Math.max(cac * 2.5, 10)), 350));
+  const start = pyInt(num(a.starting_customers, inferred, 1, 5000));
+  const pop = pyInt(num(a.target_population, 100000, 100, 250e6));
+  const serv = num(a.serviceable_fraction, 0.05, 0.001, 1), ach = num(a.achievable_share, 0.05, 0.001, 1);
+  const tam = pop * price * 12, sam = tam * serv, som = sam * ach;
+  const ceiling = Math.max(pop * serv * ach, start * 2.0);
+  let cash = budget - start * cac, customers = start, minCash = cash, opBe = null, runway = null;
+  for (let m = 1; m <= 36; m++) {
+    const head = Math.max(0, 1 - customers / ceiling);
+    const nw = customers * growth * head, lost = customers * churn;
+    customers = Math.max(0, customers + nw - lost);
+    const rev = customers * price, net = rev - (rev * vc + fixed + nw * cac);
+    cash += net; minCash = Math.min(minCash, cash);
+    if (opBe === null && net >= 0) opBe = m;
+    if (runway === null && cash < 0) runway = m;
+  }
+  const gap = Math.max(0, -minCash), baseBe = opBe || 36;
+  const ugm = price * (1 - vc), ltv = ugm / churn;
+  const ltvCac = pyRound(clamp(cac > 0 ? pyRound(ltv / cac, 2) : 3, 0.1, 15), 2);
+  let drag = 0, dragWhy = null;
+  if (a.is_pakistan) {
+    const has = (ks) => ks.some((k) => ind.includes(k));
+    if (has(['e-commerce', 'ecommerce', 'retail', 'logistics', 'transport', 'food', 'delivery', 'consumer'])) { drag = 2.5; dragWhy = 'cash-on-delivery settlement +2.5'; }
+    else if (has(['technology', 'software', 'enterprise', 'b2b', 'saas', 'fintech', 'finance', 'manufacturing'])) { drag = 3.5; dragWhy = 'enterprise invoice terms +3.5'; }
+    else { drag = 1.5; dragWhy = 'merchant settlement +1.5'; }
+  }
+  const be = clamp(pyInt(pyRound(baseBe + drag)), 2, 36);
+  const fx = a.is_pakistan ? FACTS.pkrPerUsd : 1;
+  const timing = a.idea ? timingOf(a.idea, ind, budget * fx) : { heavy: false, underfunded: false, score: 0, notes: [], verdict: 'Neutral' };
+  const p0 = clamp(+a.industry_success_rate || 0.5, 0.20, 0.90);
+  const f = {
+    peer_survival: p0,
+    unit_economics: clamp(ltvCac / 4.0, 0.10, 1.0),
+    breakeven_speed: clamp(1.20 - be / 24.0, 0.10, 1.0),
+    capital_sufficiency: gap <= 0 ? 1.0 : clamp(budget / (budget + gap), 0.10, 1.0),
+    market_timing: clamp(0.50 + timing.score / 40.0, 0.10, 0.90),
+  };
+  const raw = Object.keys(FACTOR_WEIGHTS).reduce((s, k) => s + f[k] * FACTOR_WEIGHTS[k], 0);
+  let adj = raw / prof.risk_multiplier;
+  const afterRisk = adj;
+  if (timing.underfunded) adj *= 0.75;
+  const feas = pyRound(clamp(adj, 0.15, 0.95), 2);
+  const exceeds = be > 18;
+  const readiness = clamp(pyInt(pyRound(feas * (exceeds ? 0.8 : 1.0) * 100)), 20, 98);
+  const deal = { 'Break-even ≤ 18 months': !exceeds, 'Gap ≤ 25% of budget': gap <= budget * 0.25 && !timing.underfunded, 'LTV/CAC ≥ 2': ltvCac >= 2.0 };
+  const failed = Object.values(deal).some((v) => !v);
+  const verdict = failed ? 'Rethink' : feas >= 0.65 ? 'Proceed' : feas >= 0.45 ? 'Proceed with changes' : 'Rethink';
+  return { feas, raw, afterRisk, adj, risk: prof.risk_multiplier, f, ltvCac, be, baseBe, drag, dragWhy, gap, fx, readiness, deal, verdict, timing, start, fixed, payback: ugm > 0 ? pyRound(cac / ugm, 1) : null, runway };
+}
+
+(function calculator() {
+  const inEl = $('#calc-in'), outEl = $('#calc-out');
+  const s = { ...COLDLINK, fixedAuto: false };
+  const sliders = [
+    ['budget_usd', 'Budget', 500, 100000, 50, (v) => money(v)],
+    ['unit_price_usd', 'Price per customer per month', 1, 200, 0.5, (v) => money(v)],
+    ['variable_cost_fraction', 'Variable cost (share of revenue)', 0.10, 0.85, 0.01, (v) => Math.round(v * 100) + '%'],
+    ['cac_usd', 'Cost to acquire a customer (CAC)', 2, 200, 0.5, (v) => money(v)],
+    ['monthly_growth_rate', 'Monthly growth', 0, 0.60, 0.01, (v) => Math.round(v * 100) + '%'],
+    ['monthly_churn_rate', 'Monthly churn', 0.01, 0.35, 0.005, (v) => (v * 100).toFixed(1) + '%'],
+    ['industry_success_rate', 'Peer survival in the dataset', 0.20, 0.90, 0.01, (v) => Math.round(v * 100) + '%'],
+  ];
+  function money(usd) { const v = usd * (s.is_pakistan ? FACTS.pkrPerUsd : 1); return (s.is_pakistan ? 'PKR ' : '$') + Math.round(v).toLocaleString(); }
+  inEl.innerHTML = `
+    <div class="two">
+      <div><label for="c-ind">Industry</label><select class="field" id="c-ind">${INDUSTRIES.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select></div>
+      <div><label for="c-pk">Market</label><select class="field" id="c-pk"><option value="1">Pakistan (PKR)</option><option value="0">Elsewhere (USD)</option></select></div>
+    </div>
+    <div><label for="c-idea">Idea text <span class="muted small">drives market timing</span></label><textarea class="field" id="c-idea" rows="3"></textarea></div>
+    ${sliders.map(([k, l, mn, mx, st]) => `<div><label for="c-${k}">${esc(l)} <output id="o-${k}"></output></label><input type="range" id="c-${k}" min="${mn}" max="${mx}" step="${st}"></div>`).join('')}
+    <label style="justify-content:flex-start;gap:8px"><input type="checkbox" id="c-fixed"> Use the default fixed costs for this budget <output id="o-fixed" style="margin-left:auto"></output></label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sm" id="c-reset"><svg class="icon" style="width:14px;height:14px"><use href="#i-reset"/></svg>Back to ColdLink</button><button type="button" class="btn sm" id="c-check">Check against the server</button></div>
+    <div class="check-api" id="c-check-out" aria-live="polite"></div>`;
+  function sync() {
+    $('#c-ind').value = s.industry; $('#c-pk').value = s.is_pakistan ? '1' : '0'; $('#c-idea').value = s.idea; $('#c-fixed').checked = s.fixedAuto;
+    sliders.forEach(([k]) => { $('#c-' + k).value = s[k]; });
+  }
+  function inputs() {
+    const a = { ...s }; if (s.fixedAuto) a.monthly_fixed_costs_usd = null; delete a.fixedAuto; return a;
+  }
+  function render() {
+    sliders.forEach(([k, , , , , fmt]) => { $('#o-' + k).textContent = fmt(s[k]); });
+    const r = runEngine(inputs());
+    $('#o-fixed').textContent = money(r.fixed) + '/mo';
+    const pct = Math.round(r.feas * 100), C = 2 * Math.PI * 50;
+    const tone = r.verdict === 'Proceed' ? 'var(--ok)' : r.verdict === 'Rethink' ? 'var(--bad)' : 'var(--warn)';
+    const factors = Object.keys(FACTOR_WEIGHTS).map((k) => `<div class="factor"><span>${FACTOR_LABELS[k]} <span class="muted">${Math.round(FACTOR_WEIGHTS[k] * 100)}%</span></span><div class="track2"><div class="fill" style="width:${Math.round(r.f[k] * 100)}%"></div></div><span class="tab muted">${r.f[k].toFixed(2)} × ${FACTOR_WEIGHTS[k].toFixed(2)}</span></div>`).join('');
+    const capped = r.adj > 0.95 ? ' <span class="cap">→ capped at 0.95</span>' : r.adj < 0.15 ? ' <span class="cap">→ floored at 0.15</span>' : '';
+    outEl.innerHTML = `
+      <div class="score-row">
+        <svg class="score-ring" viewBox="0 0 120 120" role="img" aria-label="Feasibility ${pct} out of 100"><circle class="bg" cx="60" cy="60" r="50"/><circle class="fg" cx="60" cy="60" r="50" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - r.feas)}" style="stroke:${tone}"/><text x="60" y="60">${pct}</text></svg>
+        <div><div class="muted small">Feasibility</div><div class="verdict" style="color:${tone}">${esc(r.verdict)}</div><div class="muted small">Launch readiness ${r.readiness}%</div></div>
+      </div>
+      <div>${factors}</div>
+      <div class="formula tab">blend = ${Object.keys(FACTOR_WEIGHTS).map((k) => r.f[k].toFixed(2) + '×' + FACTOR_WEIGHTS[k]).join(' + ')} = ${r.raw.toFixed(4)}<br>
+        ÷ sector risk ${r.risk.toFixed(2)} = ${r.afterRisk.toFixed(4)}${r.timing.underfunded ? `<br>× 0.75 capital-heavy on under PKR 1M = ${r.adj.toFixed(4)}` : ''}${capped}<br>
+        score = round(clamp(${r.adj.toFixed(4)}, 0.15, 0.95), 2) = <b>${r.feas.toFixed(2)}</b> → <b>${pct}</b></div>
+      <div class="kpis">
+        <div class="kpi"><div class="v">${r.be} mo</div><div class="k">Break-even (op. ${r.baseBe === 36 ? '36+' : r.baseBe}${r.drag ? ' + ' + r.drag : ''})</div></div>
+        <div class="kpi"><div class="v">${r.ltvCac.toFixed(1)}x</div><div class="k">LTV / CAC</div></div>
+        <div class="kpi"><div class="v">${r.gap > 0 ? money(r.gap) : 'None'}</div><div class="k">Funding gap</div></div>
+        <div class="kpi"><div class="v">${r.timing.score > 0 ? '+' : ''}${r.timing.score}</div><div class="k">Timing score</div></div>
+      </div>
+      <div class="gates">${Object.entries(r.deal).map(([k, v]) => `<span class="gate ${v ? '' : 'fail'}">${v ? '✓' : '✕'} ${esc(k)}</span>`).join('')}</div>
+      <div class="muted small">${r.dragWhy ? `Pakistan working capital: ${esc(r.dragWhy)} months. ` : ''}${r.timing.notes.length ? 'Timing: ' + esc(r.timing.notes.join('; ')) + '. ' : 'No timing keywords in the idea. '}${s.fixedAuto ? '' : 'Fixed costs ' + money(r.fixed) + '/mo. '}Starting customers ${r.start}.</div>`;
+  }
+  inEl.addEventListener('input', (e) => {
+    const t = e.target;
+    if (t.id === 'c-ind') s.industry = t.value;
+    else if (t.id === 'c-pk') s.is_pakistan = t.value === '1';
+    else if (t.id === 'c-idea') s.idea = t.value;
+    else if (t.id === 'c-fixed') s.fixedAuto = t.checked;
+    else if (t.id.startsWith('c-')) s[t.id.slice(2)] = +t.value;
+    render();
+  });
+  $('#c-reset').addEventListener('click', () => { Object.assign(s, COLDLINK, { fixedAuto: false }); sync(); render(); $('#c-check-out').textContent = ''; });
+  $('#c-check').addEventListener('click', async () => {
+    const out = $('#c-check-out'); out.textContent = 'Asking the server…';
+    const a = inputs(); const mine = runEngine(a);
+    // /predict/model requires explicit fixed costs and starting customers: send the values this page derived.
+    const body = { ...a, idea: a.idea.slice(0, 2500), monthly_fixed_costs_usd: mine.fixed, starting_customers: mine.start };
+    try {
+      const r = await fetch(API_BASE + '/predict/model', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const d = await r.json();
+      if (!r.ok) throw new Error('bad');
+      const same = Math.abs(d.feasibility_score - mine.feas) < 1e-9 && d.breakeven_month_value === mine.be && Math.abs(d.ltv_cac_ratio - mine.ltvCac) < 1e-9;
+      out.innerHTML = same ? `<span style="color:var(--ok)">✓ The server agrees: score ${d.feasibility_score}, break-even ${d.breakeven_month_value} months, LTV/CAC ${d.ltv_cac_ratio}.</span>`
+        : `<span style="color:var(--bad)">✕ Server returned score ${d.feasibility_score}, break-even ${d.breakeven_month_value}, LTV/CAC ${d.ltv_cac_ratio}; this page computed ${mine.feas}, ${mine.be}, ${mine.ltvCac}.</span>`;
+    } catch (e) { out.textContent = 'The API is not reachable from here, so the check could not run.'; }
+  });
+  sync(); render();
+})();
+document.getElementById('calc-in').closest('.calc').id = 'calc';
+document.getElementById('tx-list').closest('.tx').id = 'tx';
+document.getElementById('pipe-track').closest('.pipe').id = 'pipe';
+
+/* 3.4 Data model */
+(function dataModel() {
+  const chips = $('#dm-groups'); let filter = 'all';
+  const counts = TABLE_GROUPS.map((g) => [g, TABLES.filter((t) => t.g === g.id).length]);
+  const mk = (id, label, n) => `<button type="button" class="chip" data-g="${id}" aria-pressed="${filter === id}">${esc(label)} <span class="n">${n}</span></button>`;
+  function render() {
+    chips.innerHTML = mk('all', 'All', TABLES.length) + counts.map(([g, n]) => mk(g.id, g.label, n)).join('');
+    $('#dm').innerHTML = TABLES.filter((t) => filter === 'all' || t.g === filter).map((t) => `<div class="tbl panel"><h4>${esc(t.name)}<span class="tag">${esc(TABLE_GROUPS.find((g) => g.id === t.g).label)}</span></h4><p>${esc(t.what)}</p><div class="cols">${t.cols.map(([c, n]) => `<span><b>${esc(c)}</b>${n ? ' · ' + esc(n) : ''}</span>`).join('')}</div></div>`).join('');
+  }
+  chips.addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (b) { filter = b.dataset.g; render(); } });
+  render();
+  $('#dm').id = 'dm';
+})();
+
+/* ==========================================================================
+   4 Retrieval (BM25 over KB + endpoints)
+   ========================================================================== */
+const STOP = new Set('a an the is are was were be to of in on for and or how what why when where which who does do did it its this that with by from as at can i my your you me we our there their them than then so if not no into about'.split(' '));
+const tok = (s) => String(s).toLowerCase().replace(/[^a-z0-9/._-]+/g, ' ').split(' ').map((w) => w.replace(/^[._/-]+|[._/-]+$/g, '')).filter((w) => w && !STOP.has(w)).map((w) => w.length > 4 ? w.replace(/(ing|ed|es|s)$/, '') : w);
+const DOCS = [
+  ...KB.map(([id, title, target, text]) => ({ id: 'kb-' + id, title, target, text: val(text) })),
+  ...ENDPOINTS.map((e) => ({ id: 'ep-' + e.id, title: `${e.m} ${e.p}`, target: e.id, text: `${e.m} ${e.p} ${e.alias || ''} ${val(e.purpose)} Auth: ${e.auth}. ${(e.errors || []).map((x) => x.join(' ')).join('. ')}` })),
+];
+const INDEX = (() => {
+  const docs = DOCS.map((d) => ({ d, toks: tok(d.title + ' ' + d.title + ' ' + d.text) }));
+  const df = {}; docs.forEach(({ toks }) => new Set(toks).forEach((t) => (df[t] = (df[t] || 0) + 1)));
+  const avg = docs.reduce((s, x) => s + x.toks.length, 0) / docs.length;
+  return { docs, df, avg, N: docs.length };
+})();
+function search(q, k = 3) {
+  const qt = [...new Set(tok(q))]; const { docs, df, avg, N } = INDEX; const k1 = 1.4, b = 0.75;
+  return docs.map(({ d, toks }) => {
+    let s = 0; const tf = {}; toks.forEach((t) => (tf[t] = (tf[t] || 0) + 1));
+    qt.forEach((t) => { if (!tf[t]) return; const idf = Math.log(1 + (N - df[t] + 0.5) / (df[t] + 0.5)); s += idf * (tf[t] * (k1 + 1)) / (tf[t] + k1 * (1 - b + b * toks.length / avg)); });
+    return { d, s };
+  }).filter((x) => x.s > 0).sort((a, b2) => b2.s - a.s).slice(0, k);
+}
+
+/* ==========================================================================
+   4.2 Endpoint explorer
+   ========================================================================== */
+let exFilter = 'all', exQuery = '', exSel = ENDPOINTS[0].id;
+function renderExplorer() {
+  const counts = Object.fromEntries(GROUPS.map((g) => [g.id, ENDPOINTS.filter((e) => e.g === g.id).length]));
+  $('#ex-chips').innerHTML = `<button type="button" class="chip" data-g="all" aria-pressed="${exFilter === 'all'}">All <span class="n">${ENDPOINTS.length}</span></button>` + GROUPS.map((g) => `<button type="button" class="chip" data-g="${g.id}" aria-pressed="${exFilter === g.id}">${esc(g.label)} <span class="n">${counts[g.id]}</span></button>`).join('');
+  const q = exQuery.trim().toLowerCase();
+  const list = ENDPOINTS.filter((e) => (exFilter === 'all' || e.g === exFilter) && (!q || `${e.m} ${e.p} ${e.alias || ''} ${val(e.purpose)}`.toLowerCase().includes(q)));
+  $('#ex-list').innerHTML = list.length ? list.map((e) => `<button type="button" class="ex-item" role="option" id="opt-${e.id}" data-id="${e.id}" aria-selected="${e.id === exSel}"><span class="m ${e.m}">${e.m}</span><span class="p">${esc(e.p)}</span><span class="d">${esc(val(e.purpose))}</span></button>`).join('') : '<p class="muted small" style="padding:12px">No endpoint matches.</p>';
+  renderDetail();
+}
+function renderDetail() {
+  const e = ENDPOINTS.find((x) => x.id === exSel); if (!e) return;
+  $('#ex-detail').innerHTML = `<div class="ex-meta"><span class="tag m ${e.m}">${e.m}</span><span class="tag">${esc(GROUPS.find((g) => g.id === e.g).label)}</span><span class="tag">Auth: ${esc(e.auth)}</span><span class="tag">No rate limit</span></div>
+    <div class="path">${esc(e.p)}</div>${e.alias ? `<div class="muted small">Also answers at <code>${esc(e.alias)}</code></div>` : ''}
+    <p style="margin:0;color:var(--ink-2)">${esc(val(e.purpose))}</p>
+    ${e.req ? `<div><h5>Example request body</h5><pre>${jsonHtml(e.req)}</pre></div>` : ''}
+    <div><h5>Example response · 200</h5><pre>${jsonHtml(e.res)}</pre></div>
+    <div><h5>Errors</h5>${e.errors && e.errors.length ? `<div class="errs">${e.errors.map(([c, m]) => `<div><span class="c">${c}</span><span>${esc(m)}</span></div>`).join('')}</div>` : '<div class="muted small">None specific to this endpoint.</div>'}<div class="muted small" style="margin-top:8px">Errors use the envelope <code>{"detail": "…"}</code>; validation errors return a list.</div></div>
+    <div><a class="small" href="#endpoint-${e.id}">Link to this endpoint</a></div>`;
+}
+function openEndpoint(id, scroll) {
+  if (!ENDPOINTS.some((e) => e.id === id)) return;
+  exSel = id; exFilter = 'all'; exQuery = ''; $('#ex-search').value = ''; renderExplorer();
+  history.replaceState(null, '', '#endpoint-' + id);
+  if (scroll) $('.explorer').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+  $('#opt-' + id)?.scrollIntoView({ block: 'nearest' });
+}
+$('#ex-chips').addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (b) { exFilter = b.dataset.g; renderExplorer(); } });
+$('#ex-search').addEventListener('input', (e) => { exQuery = e.target.value; renderExplorer(); });
+$('#ex-list').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) { exSel = b.dataset.id; history.replaceState(null, '', '#endpoint-' + exSel); $$('.ex-item').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.id === exSel))); renderDetail(); } });
+$('#ex-list').addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; e.preventDefault();
+  const items = $$('.ex-item'); const i = items.findIndex((x) => x === document.activeElement);
+  const n = items[clamp(i + (e.key === 'ArrowDown' ? 1 : -1), 0, items.length - 1)]; if (n) { n.focus(); n.click(); }
+});
+renderExplorer();
+
+/* ==========================================================================
+   4.1 Console
+   ========================================================================== */
+(function askDocs() {
+  const sugg = ['How is the feasibility score calculated?', 'What does the AI actually do?', 'When can I see an investor\'s email?', 'How do I list a report for investors?', 'Where is data stored?', 'How do I deploy it?'];
+  $('#ask-suggest').innerHTML = sugg.map((q) => `<button type="button" class="chip">${esc(q)}</button>`).join('');
+  $('#ask-suggest').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) { $('#ask-input').value = b.textContent; answer(b.textContent); } });
+  $('#ask-form').addEventListener('submit', (e) => { e.preventDefault(); answer($('#ask-input').value); });
+  function answer(q) {
+    q = q.trim(); if (!q) return;
+    const hits = search(q, 3); const out = $('#ask-answer');
+    if (!hits.length) { out.innerHTML = `<div class="q">${esc(q)}</div><p class="muted">Nothing in these notes matches. Try other words, or browse the endpoint explorer below.</p>`; return; }
+    const top = hits.filter((h) => h.s >= hits[0].s * 0.45);
+    out.innerHTML = `<div class="q">${esc(q)}</div>${top.map((h) => `<blockquote>${esc(h.d.text)}</blockquote>`).join('')}<div class="cites">${top.map((h) => `<button type="button" class="cite" data-target="${esc(h.d.target)}">${esc(h.d.title)}</button>`).join('')}</div>`;
+  }
+  $('#ask-answer').addEventListener('click', (e) => {
+    const b = e.target.closest('.cite'); if (!b) return;
+    const t = b.dataset.target;
+    if (t.startsWith('#')) { const el = $(t); if (el) el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }); }
+    else if (ENDPOINTS.some((x) => x.id === t)) openEndpoint(t, true);
+    else if (NODES.some((n) => n.id === t)) { $('#s2').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' }); focusNode(t); }
+  });
+})();
+
+/* ==========================================================================
+   5 Run it
+   ========================================================================== */
+(function runIt() {
+  $('#run-steps').innerHTML = RUN_STEPS.map((s, i) => `<div class="run-step panel"><div class="n">${i + 1}</div><div style="min-width:0"><h4>${esc(s.t)}</h4><p>${esc(s.why)}</p><div class="cmd"><pre>${esc(s.cmd)}</pre><button type="button" class="btn sm copy" data-copy="${i}" aria-label="Copy commands for step ${i + 1}"><svg class="icon" style="width:14px;height:14px"><use href="#i-copy"/></svg>Copy</button></div></div></div>`).join('');
+  $('#run-steps').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-copy]'); if (!b) return;
+    try { await navigator.clipboard.writeText(RUN_STEPS[+b.dataset.copy].cmd); b.lastChild.textContent = 'Copied'; } catch (err) { b.lastChild.textContent = 'Select and copy'; }
+    setTimeout(() => (b.lastChild.textContent = 'Copy'), 1600);
+  });
+  $('#env').innerHTML = `<thead><tr><th>Variable</th><th>Where</th><th>What it does</th></tr></thead><tbody>${ENV_VARS.map(([k, w, d]) => `<tr><td>${esc(k)}</td><td class="muted">${esc(w)}</td><td>${esc(d)}</td></tr>`).join('')}</tbody>`;
+  $('#files').innerHTML = KEY_FILES.map(([f, d]) => `<div class="file"><code>${esc(f)}</code><div>${esc(d)}</div></div>`).join('');
+  $('#app-links').innerHTML = APP_LINKS.map(([l, h], i) => `<a class="btn ${i === 0 ? 'primary' : ''}" href="${esc(APP_BASE + h)}">${esc(l)}</a>`).join('');
+})();
+
+/* Deep links */
+(function deepLink() {
+  const m = location.hash.match(/^#endpoint-(.+)$/);
+  if (m) setTimeout(() => openEndpoint(m[1], true), 60);
+})();
+</script>
+</body>
+</html>

@@ -82,6 +82,12 @@ with _lock:
     _conn.commit()
 
 
+def ping() -> None:
+    """Round-trips a trivial query; raises if the database is unusable."""
+    with _lock:
+        _conn.execute("SELECT 1").fetchone()
+
+
 # --- Users -----------------------------------------------------------------
 
 def get_user(email: str) -> Optional[Dict[str, Any]]:

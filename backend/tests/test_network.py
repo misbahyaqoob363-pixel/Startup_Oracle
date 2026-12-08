@@ -180,3 +180,10 @@ def test_demo_sessions_are_private_and_seeded():
     # Demo addresses can't be signed into or registered
     assert client.post("/auth/login", json={"email": d["email"], "password": "whatever123"}).status_code == 400
     assert client.post("/auth/signup", json={"email": d["email"], "password": "whatever123"}).status_code == 400
+
+
+def test_health_reports_each_component():
+    d = client.get("/health").json()
+    assert d["status"] == "ok"
+    assert d["checks"]["database"]["status"] == "ok"
+    assert set(d["checks"]) >= {"api", "database", "llm", "live_research", "supabase", "network"}

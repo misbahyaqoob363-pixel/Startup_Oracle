@@ -2,6 +2,9 @@
 
 export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 
+/** The system walkthrough page; it is told where the API lives so its live status works in every environment. */
+export const WALKTHROUGH_URL = `/walkthrough?api=${encodeURIComponent(API_BASE)}`;
+
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {

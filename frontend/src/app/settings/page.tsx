@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { homeFor, useAuth } from "@/context/AuthContext";
-import { API_BASE, ApiError, getServerStatus, type ServerStatus } from "@/lib/api";
+import { API_BASE, ApiError, WALKTHROUGH_URL, getServerStatus, type ServerStatus } from "@/lib/api";
 import { fetchProfile, getProfile, updateProfile, type UserProfile } from "@/lib/profile";
 import { COMPANY_STAGES, SECTORS } from "@/lib/taxonomy";
 import { googleSignInEnabled } from "@/lib/supabase";
@@ -223,6 +223,13 @@ export default function SettingsPage() {
               <li className="px-4 py-3 text-[12px] text-ink-3">API {API_BASE} · version {server.version}</li>
             </ul>
           )}
+        </Section>
+
+        <Section title="How Startup Oracle works" description="An interactive tour of the system: the analysis pipeline, the feasibility formula, every API endpoint and how to run it.">
+          <a href={WALKTHROUGH_URL} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">
+            <Icon name="layers" size={16} /> Open the system walkthrough <Icon name="external" size={14} />
+          </a>
+          <p className="mt-2 text-[12.5px] text-ink-3">Opens in a new tab.</p>
         </Section>
       </div>
 

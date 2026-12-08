@@ -3,7 +3,7 @@
 import React, { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { homeFor, useAuth, type UserRole } from "@/context/AuthContext";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, WALKTHROUGH_URL } from "@/lib/api";
 import { googleSignInEnabled, supabase } from "@/lib/supabase";
 import { Field, GoogleMark, Icon, Logo, Notice, Spinner } from "@/components/ui";
 import { motion } from "motion/react";
@@ -297,6 +297,12 @@ function LoginInner() {
               </>
             )}
           </p>
+
+          <div className="mt-5 border-t border-line pt-5 text-center">
+            <a href={WALKTHROUGH_URL} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-sm text-ink-2 hover:text-ink">
+              <Icon name="layers" size={15} /> How Startup Oracle works <Icon name="external" size={13} />
+            </a>
+          </div>
         </motion.div>
       </main>
     </div>

@@ -61,3 +61,34 @@ def read_root():
             "supabase": supabase is not None,
         },
     }
+
+
+@app.get("/health")
+def health():
+    """Live status for each part of the system (used by the /walkthrough architecture diagram)."""
+    import time
+    from app import network, store
+    from app.config import settings, supabase
+
+    started = time.perf_counter()
+    try:
+        store.ping()
+        db = {"status": "ok"}
+    except Exception:
+        db = {"status": "down"}
+    db["latency_ms"] = round((time.perf_counter() - started) * 1000, 2)
+    db["engine"] = "sqlite"
+
+    providers = [name for name, key in (("groq", settings.GROQ_API_KEY), ("gemini", settings.GEMINI_API_KEY)) if key]
+    provider = providers[0] if providers else None
+    checks = {
+        "api": {"status": "ok"},
+        "database": db,
+        "llm": {"status": "ok" if provider else "not_configured", "provider": provider,
+                "providers": providers, "fallback": "offline sector playbooks"},
+        "live_research": {"status": "ok" if settings.TAVILY_API_KEY else "not_configured", "provider": "tavily"},
+        "supabase": {"status": "ok" if supabase is not None else "not_configured"},
+        "network": {"status": "ok", "simulated_investors": len(network.SYNTHETIC_INVESTORS),
+                    "simulated_talent": len(network.SYNTHETIC_TALENT)},
+    }
+    return {"status": "ok" if db["status"] == "ok" else "degraded", "version": "2.1.0", "checks": checks}

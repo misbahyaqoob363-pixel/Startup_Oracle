@@ -1,6 +1,18 @@
 import type { NextConfig } from "next";
+import { networkInterfaces } from "node:os";
+
+// In development, let other devices on the same Wi-Fi open the app at this machine's LAN address.
+const lanHosts = Object.values(networkInterfaces())
+  .flat()
+  .filter((n) => n && n.family === "IPv4" && !n.internal)
+  .map((n) => n!.address);
 
 const nextConfig: NextConfig = {
+  allowedDevOrigins: lanHosts,
+  // The system walkthrough is a static page in public/; serve it at a clean URL.
+  async rewrites() {
+    return [{ source: "/walkthrough", destination: "/walkthrough.html" }];
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
